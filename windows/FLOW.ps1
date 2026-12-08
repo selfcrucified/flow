@@ -2,7 +2,7 @@
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
-param([switch]$Check)
+param([switch]$Check, [switch]$SmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
     Write-Output 'FLOW. Windows 0.1.0 - script parsed.'
@@ -413,5 +413,66 @@ $form.Add_FormClosed({ $timer.Dispose() })
 Add-Log 'Выбери сценарий или отметь собственный набор шагов.'
 Add-Log 'Нажми «Запустить». Все проверки выполняются локально.'
 Add-Log 'FLOW не меняет файлы, службы, сетевые параметры или автозапуск.'
+if ($SmokeTest) {
+    # CI exercises the real UI initialization, controls, timer and all read-only tasks.
+    # Only a temporary fixture directory is used for the file diagnostics.
+    $fixture = Join-Path ([IO.Path]::GetTempPath()) ('flow-ci-' + [Guid]::NewGuid().ToString('N'))
+    [void][IO.Directory]::CreateDirectory($fixture)
+    $watch = New-Object Windows.Forms.Timer
+    $watch.Interval = 100
+    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    $script:smokeError = $null
+    $script:smokeRan = $false
+    try {
+        [IO.File]::WriteAllText((Join-Path $fixture 'example.txt'),'FLOW smoke fixture')
+        [IO.File]::WriteAllBytes((Join-Path $fixture 'example.png'),[byte[]]@(1,2,3,4))
+        $script:scanPath = $fixture
+        $pathLabel.Text = $fixture
+        $preset.SelectedIndex = 3
+        if ($checks.CheckedIndices.Count -ne $tasks.Count) { throw 'Full preset did not select every task.' }
+        $form.Add_Shown({
+            try {
+                $run.PerformClick()
+                if (-not $script:busy) { throw 'Run button did not start the workflow.' }
+                $script:smokeRan = $true
+                $watch.Start()
+            } catch {
+                $script:smokeError = $_.Exception.Message
+                $form.Close()
+            }
+        })
+        $watch.Add_Tick({
+            if ([DateTime]::UtcNow -gt $deadline) {
+                $script:smokeError = 'Workflow timed out.'
+                $form.Close()
+                return
+            }
+            if (-not $script:busy) {
+                try {
+                    if ($script:failed -ne 0) { throw "Diagnostic failures: $script:failed" }
+                    if ($script:position -ne $tasks.Count) { throw 'Not all steps executed.' }
+                    if ($output.Text -notmatch 'example\.txt' -or $output.Text -notmatch 'example\.png') { throw 'Missing fixture files in report.' }
+                    if ($output.Text -notmatch 'Документы' -or $output.Text -notmatch 'Изображения') { throw 'Incorrect file grouping.' }
+                    if (@([IO.Directory]::GetFiles($fixture)).Count -ne 2) { throw 'Fixture files changed.' }
+                } catch { $script:smokeError = $_.Exception.Message }
+                $form.Close()
+            }
+        })
+        [void]$form.ShowDialog()
+        Write-Output $output.Text
+        if (-not $script:smokeRan) { throw 'UI did not start the test.' }
+        if ($script:smokeError) { throw $script:smokeError }
+        Write-Output 'FLOW smoke test passed: UI + all 7 tasks.'
+    } finally {
+        $watch.Stop()
+        $watch.Dispose()
+        foreach ($name in @('example.txt','example.png')) {
+            [IO.File]::Delete((Join-Path $fixture $name))
+        }
+        [IO.Directory]::Delete($fixture)
+        $form.Dispose()
+    }
+    return
+}
 [void]$form.ShowDialog()
 $form.Dispose()
