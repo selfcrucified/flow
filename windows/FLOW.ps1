@@ -506,10 +506,11 @@ $run.Add_Click({
     $output.Clear()
     $selectedNames = @($script:queue | ForEach-Object { $tasks[$_].Title })
     $scenario = if ($preset.SelectedIndex -ge 0 -and $preset.SelectedIndex -lt 4) { [string]$preset.SelectedItem } else { 'Свой набор' }
-    $script:currentHistory = $script:runHistory.Add([pscustomobject]@{
+    [void]$script:runHistory.Add([pscustomobject]@{
         Started=Get-Date; Finished=$null; Scenario=$scenario
         Steps=$script:queue.Count; Errors=0; Result='Выполняется'; TaskNames=$selectedNames
-    }) - 1
+    })
+    $script:currentHistory = $script:runHistory.Count - 1
     Add-Log ('FLOW. / '+(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
     Add-Log 'Режим чтения. Отчёт остаётся локально до явного сохранения или копирования.'
     Set-Busy $true
