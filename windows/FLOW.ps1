@@ -586,6 +586,7 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'Документы' -or $output.Text -notmatch 'Изображения' -or $output.Text -notmatch 'Веб') { throw 'Incorrect file grouping.' }
                     if ($output.Text -notmatch 'Одинаковое содержимое' -or $output.Text -notmatch 'example-copy\.txt') { throw 'SHA-256 duplicate detection failed.' }
                     if ($output.Text -notmatch 'Память по приложениям' -or $output.Text -notmatch 'DNS example\.com') { throw 'New diagnostic steps are missing.' }
+                    if ($script:runHistory.Count -ne 1 -or $script:runHistory[0].Result -ne 'Выполнение завершено' -or $script:runHistory[0].Errors -ne 0) { throw 'Session history was not recorded correctly.' }
                     if (@([IO.Directory]::GetFiles($fixture)).Count -ne 4) { throw 'Fixture files changed.' }
                 } catch { $script:smokeError = $_.Exception.Message }
                 $form.Close()
