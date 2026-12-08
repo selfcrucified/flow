@@ -36,8 +36,7 @@ function Get-DownloadsPath {
 function Test-IsRootPath([string]$Path) {
     try {
         $full = [IO.Path]::GetFullPath($Path)
-        $root = [IO.Path]::GetPathRoot($full)
-        return ($full.TrimEnd('\','/') -ieq $root.TrimEnd('\','/'))
+        return ($full -match '^[A-Za-z]:\\?$' -or $full -match '^\\\\[^\\]+\\[^\\]+\\?$')
     } catch { return $false }
 }
 function Get-FolderFiles {
@@ -160,9 +159,9 @@ function Read-Network {
         $rows | Sort-Object @{ Expression={ if ($null -eq $_.EffectiveMetric) { [int]::MaxValue } else { $_.EffectiveMetric } } } |
             ForEach-Object {
                 if ($null -ne $_.EffectiveMetric) {
-                    "  $($_.Alias) | шлюз $($_.Gateway) | маршрут $($_.RouteMetric) + интерфейс $($_.InterfaceMetric) = итог $($_.EffectiveMetric)"
+                    "  $($_.Alias) | шлюз $($_.Gateway) | маршрут $($_.RouteMetric) + интерфейс $($_.InterfaceMetric) = итоговая метрика $($_.EffectiveMetric)"
                 } else {
-                    "  $($_.Alias) | шлюз $($_.Gateway) | маршрут $($_.RouteMetric) + интерфейс н/д = итог н/д"
+                    "  $($_.Alias) | шлюз $($_.Gateway) | маршрут $($_.RouteMetric) + интерфейс н/д = итоговая метрика н/д"
                 }
             }
     }
@@ -199,9 +198,9 @@ function Read-NetworkDiagnostics {
             } catch {}
             if ($null -ne $ifMetric) {
                 $effective = [int]$route[0].RouteMetric + $ifMetric
-                "Маршрут до 1.1.1.1: $($route[0].InterfaceAlias) | шлюз $($route[0].NextHop) | маршрут $($route[0].RouteMetric) + интерфейс $ifMetric = итог $effective"
+                "Маршрут до 1.1.1.1: $($route[0].InterfaceAlias) | шлюз $($route[0].NextHop) | маршрут $($route[0].RouteMetric) + интерфейс $ifMetric = итоговая метрика $effective"
             } else {
-                "Маршрут до 1.1.1.1: $($route[0].InterfaceAlias) | шлюз $($route[0].NextHop) | маршрут $($route[0].RouteMetric) + интерфейс н/д = итог н/д"
+                "Маршрут до 1.1.1.1: $($route[0].InterfaceAlias) | шлюз $($route[0].NextHop) | маршрут $($route[0].RouteMetric) + интерфейс н/д = итоговая метрика н/д"
             }
         } else { 'Маршрут до 1.1.1.1: не определён. Итоговая метрика: н/д.' }
     } catch { "Маршрут до 1.1.1.1: сведения недоступны ($($_.Exception.Message)). Итоговая метрика: н/д." }
@@ -261,12 +260,12 @@ function Read-Vpn {
         }
     } else {
         foreach ($d in $drivers) {
-            "WinDivert / CIM: $($d.Name) | состояние $($d.State) | запуск $($d.StartMode) | путь $($d.PathName)"
+            "WinDivert: CIM $($d.Name) | состояние $($d.State) | запуск $($d.StartMode) | путь $($d.PathName)"
         }
         foreach ($reg in $registered) {
             $matchingCim = @($drivers | Where-Object { $_.Name -ieq $reg.Name })
             if ($matchingCim.Count -eq 0) {
-                "WinDivert / реестр: $($reg.Name) | запись зарегистрирована, состояние загрузки не подтверждено | Start=$($reg.Start) | Type=$($reg.Type) | путь $($reg.ImagePath)"
+                "WinDivert: реестр $($reg.Name) | запись зарегистрирована, состояние загрузки не подтверждено | Start=$($reg.Start) | Type=$($reg.Type) | путь $($reg.ImagePath)"
             }
         }
     }
