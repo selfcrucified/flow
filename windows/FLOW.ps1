@@ -1,11 +1,11 @@
-﻿# FLOW. Windows 0.2.0
+﻿# FLOW. Windows 0.2.1
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
 param([switch]$Check, [switch]$SmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.2.0 - script parsed.'
+    Write-Output 'FLOW. Windows 0.2.1 - script parsed.'
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -33,12 +33,44 @@ function Get-DownloadsPath {
     } catch {}
     return (Join-Path $env:USERPROFILE 'Downloads')
 }
+function Test-IsRootPath([string]$Path) {
+    try {
+        $full = [IO.Path]::GetFullPath($Path)
+        $root = [IO.Path]::GetPathRoot($full)
+        return ($full.TrimEnd('\','/') -ieq $root.TrimEnd('\','/'))
+    } catch { return $false }
+}
 function Get-FolderFiles {
     if (-not (Test-Path -LiteralPath $script:scanPath -PathType Container)) {
         throw 'Папка недоступна. Выберите существующую локальную папку.'
     }
-    # Read only, no recursion; bounded enumeration.
-    return @(Get-ChildItem -LiteralPath $script:scanPath -File -Force -ErrorAction Stop | Select-Object -First 2001)
+    # Read-only, non-recursive and bounded. Skip Windows system files/attributes.
+    $all = @(Get-ChildItem -LiteralPath $script:scanPath -File -Force -ErrorAction Stop | Select-Object -First 2001)
+    $script:folderLimitReached = ($all.Count -gt 2000)
+    if ($script:folderLimitReached) { $all = @($all | Select-Object -First 2000) }
+    $script:folderSkippedSystem = @($all | Where-Object {
+        (($_.Attributes -band [IO.FileAttributes]::System) -ne 0) -or
+        ($_.Name -match '^(?i:pagefile|swapfile|hiberfil)\.sys$|^(?i:DumpStack).*\.log(?:\.tmp)?$')
+    })
+    $files = @($all | Where-Object {
+        (($_.Attributes -band [IO.FileAttributes]::System) -eq 0) -and
+        ($_.Name -notmatch '^(?i:pagefile|swapfile|hiberfil)\.sys$|^(?i:DumpStack).*\.log(?:\.tmp)?$')
+    })
+    return @($files)
+}
+function Get-FolderScanNotes {
+    $notes = New-Object System.Collections.Generic.List[string]
+    if (Test-IsRootPath $script:scanPath) {
+        [void]$notes.Add('Предупреждение: выбран корень диска. Анализируются только файлы в корне, без вложенных папок.')
+    }
+    if ($script:folderSkippedSystem.Count -gt 0) {
+        $names = @($script:folderSkippedSystem | Select-Object -ExpandProperty Name)
+        [void]$notes.Add("Пропущено системных/служебных файлов: $($names.Count) ($($names -join ', ')).")
+    }
+    if ($script:folderLimitReached) {
+        [void]$notes.Add('Ограничение: просмотрены первые 2000 файлов; результат неполный.')
+    }
+    return $notes.ToArray()
 }
 function Get-GroupName($ext) {
     switch -Regex ($ext.ToLowerInvariant()) {
@@ -56,14 +88,19 @@ function Get-GroupName($ext) {
 }
 function Read-System {
     $os = Get-CimInstance -ClassName Win32_OperatingSystem -OperationTimeoutSec 5
-    $cpu = @(Get-CimInstance -ClassName Win32_Processor -OperationTimeoutSec 5 | Select-Object -ExpandProperty Name)
+    $cpuInfo = @(Get-CimInstance -ClassName Win32_Processor -OperationTimeoutSec 5)
+    $cpu = @($cpuInfo | Select-Object -ExpandProperty Name)
+    $cpuLoads = @($cpuInfo | Where-Object { $null -ne $_.LoadPercentage } | Select-Object -ExpandProperty LoadPercentage)
+    $cpuLoad = if ($cpuLoads.Count -gt 0) { "$([Math]::Round((($cpuLoads | Measure-Object -Average).Average),0)) %" } else { 'н/д' }
     $total = [double]$os.TotalVisibleMemorySize * 1024
     $free = [double]$os.FreePhysicalMemory * 1024
+    $lastBoot = ([datetime]$os.LastBootUpTime).ToString('dd.MM.yyyy HH:mm:ss')
     @(
         "Windows: $($os.Caption) / $($os.Version)"
         "Процессор: $($cpu -join '; ')"
+        "Загрузка CPU (оценка WMI): $cpuLoad"
         "ОЗУ: $(Format-Size ($total-$free)) занято / $(Format-Size $total)"
-        "Последний запуск: $($os.LastBootUpTime)"
+        "Последний запуск: $lastBoot"
         "Время работы: $([Math]::Round(((Get-Date)-$os.LastBootUpTime).TotalHours,1)) ч"
     )
 }
@@ -105,12 +142,29 @@ function Read-Network {
         "  $($_.Name) | $($_.Status) | $($_.LinkSpeed)"
     }
     if (Get-Command Get-NetRoute -ErrorAction SilentlyContinue) {
-        'Маршруты IPv4 по умолчанию:'
+        'Маршруты IPv4 по умолчанию (эффективная метрика = метрика маршрута + метрика интерфейса):'
         $routes = @(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
+        $interfaces = @()
+        try { $interfaces = @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction Stop) } catch {}
         if ($routes.Count -eq 0) { '  Не найдены или недоступны.' }
-        $routes | Sort-Object RouteMetric | ForEach-Object {
-            "  $($_.InterfaceAlias) | шлюз $($_.NextHop) | метрика маршрута $($_.RouteMetric)"
+        $rows = foreach ($r in $routes) {
+            $ipif = $interfaces | Where-Object { $_.InterfaceIndex -eq $r.InterfaceIndex } | Select-Object -First 1
+            $ifMetric = if ($ipif) { [int]$ipif.InterfaceMetric } else { $null }
+            $effective = if ($null -ne $ifMetric) { [int]$r.RouteMetric + $ifMetric } else { $null }
+            [pscustomobject]@{
+                Alias=$r.InterfaceAlias; Gateway=$r.NextHop
+                RouteMetric=[int]$r.RouteMetric; InterfaceMetric=$ifMetric
+                EffectiveMetric=$effective
+            }
         }
+        $rows | Sort-Object @{ Expression={ if ($null -eq $_.EffectiveMetric) { [int]::MaxValue } else { $_.EffectiveMetric } } } |
+            ForEach-Object {
+                if ($null -ne $_.EffectiveMetric) {
+                    "  $($_.Alias) | шлюз $($_.Gateway) | маршрут $($_.RouteMetric) + интерфейс $($_.InterfaceMetric) = итог $($_.EffectiveMetric)"
+                } else {
+                    "  $($_.Alias) | шлюз $($_.Gateway) | маршрут $($_.RouteMetric) + интерфейс н/д = итог н/д"
+                }
+            }
     }
     'Это локальный снимок, не проверка доступности интернета.'
 }
@@ -137,9 +191,20 @@ function Read-NetworkDiagnostics {
             Where-Object { $_.PSObject.Properties['NextHop'] -and $_.PSObject.Properties['InterfaceAlias'] } |
             Select-Object -First 1)
         if ($route.Count -gt 0) {
-            "Маршрут до 1.1.1.1: $($route[0].InterfaceAlias) | шлюз $($route[0].NextHop) | метрика $($route[0].RouteMetric)"
-        } else { 'Маршрут до 1.1.1.1: не определён.' }
-    } catch { "Маршрут до 1.1.1.1: сведения недоступны ($($_.Exception.Message))" }
+            $ifMetric = $null
+            try {
+                $ipif = Get-NetIPInterface -InterfaceIndex $route[0].InterfaceIndex -AddressFamily IPv4 -ErrorAction Stop |
+                    Select-Object -First 1
+                if ($ipif) { $ifMetric = [int]$ipif.InterfaceMetric }
+            } catch {}
+            if ($null -ne $ifMetric) {
+                $effective = [int]$route[0].RouteMetric + $ifMetric
+                "Маршрут до 1.1.1.1: $($route[0].InterfaceAlias) | шлюз $($route[0].NextHop) | маршрут $($route[0].RouteMetric) + интерфейс $ifMetric = итог $effective"
+            } else {
+                "Маршрут до 1.1.1.1: $($route[0].InterfaceAlias) | шлюз $($route[0].NextHop) | маршрут $($route[0].RouteMetric) + интерфейс н/д = итог н/д"
+            }
+        } else { 'Маршрут до 1.1.1.1: не определён. Итоговая метрика: н/д.' }
+    } catch { "Маршрут до 1.1.1.1: сведения недоступны ($($_.Exception.Message)). Итоговая метрика: н/д." }
 
     $client = $null
     $async = $null
@@ -167,22 +232,51 @@ function Read-Vpn {
         $_.Name -match 'amnezia|wireguard|zapret|windivert|hiddify'
     } | Sort-Object Name)
     if ($services.Count -eq 0) { 'Подходящие службы не обнаружены или недоступны.' }
-    foreach ($s in $services) { "Служба: $($s.Name) | $($s.Status)" }
+    foreach ($svc in $services) { "Служба: $($svc.Name) | $($svc.Status)" }
+
+    $drivers = @()
+    $driverQueryError = $null
     try {
-        $drivers = @(Get-CimInstance -ClassName Win32_SystemDriver -OperationTimeoutSec 5 | Where-Object { $_.Name -match 'WinDivert' -or $_.PathName -match 'WinDivert' })
-        foreach ($d in $drivers) { "Драйвер: $($d.Name) | $($d.State) | запуск: $($d.StartMode)" }
-        if ($drivers.Count -eq 0) { 'Драйверы WinDivert не обнаружены.' }
-    } catch { "Сведения о драйверах недоступны: $($_.Exception.Message)" }
-    'Состояние служб не гарантирует наличие или отсутствие VPN-трафика.'
-    'Ни одна служба или драйвер не были изменены.'
+        $drivers = @(Get-CimInstance -ClassName Win32_SystemDriver -OperationTimeoutSec 5 |
+            Where-Object { "$($_.Name) $($_.DisplayName) $($_.PathName)" -match '(?i)WinDivert' })
+    } catch { $driverQueryError = $_.Exception.Message }
+
+    $registered = @()
+    $registryQueryError = $null
+    try {
+        $registered = @(Get-ChildItem -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services' -ErrorAction Stop |
+            Where-Object { $_.PSChildName -match '(?i)WinDivert' } | ForEach-Object {
+                $props = Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue
+                [pscustomobject]@{ Name=$_.PSChildName; ImagePath=$props.ImagePath; Start=$props.Start; Type=$props.Type }
+            })
+    } catch { $registryQueryError = $_.Exception.Message }
+
+    if ($drivers.Count -eq 0 -and $registered.Count -eq 0) {
+        if ($driverQueryError -or $registryQueryError) {
+            'WinDivert: проверка неполная; запрос CIM или реестра не удался.'
+            if ($driverQueryError) { "  CIM: $driverQueryError" }
+            if ($registryQueryError) { "  Реестр: $registryQueryError" }
+        } else {
+            'WinDivert: записи драйвера не найдены ни в CIM, ни в разделе служб реестра. Это не исключает сторонний или переименованный драйвер.'
+        }
+    } else {
+        foreach ($d in $drivers) {
+            "WinDivert / CIM: $($d.Name) | состояние $($d.State) | запуск $($d.StartMode) | путь $($d.PathName)"
+        }
+        foreach ($reg in $registered) {
+            $matchingCim = @($drivers | Where-Object { $_.Name -ieq $reg.Name })
+            if ($matchingCim.Count -eq 0) {
+                "WinDivert / реестр: $($reg.Name) | запись зарегистрирована, состояние загрузки не подтверждено | Start=$($reg.Start) | Type=$($reg.Type) | путь $($reg.ImagePath)"
+            }
+        }
+    }
+    'Состояние служб и записей драйверов не гарантирует наличие или отсутствие VPN-трафика.'
+    'Ни одна служба, драйвер или запись реестра не были изменены.'
 }
 function Read-Folder {
     $files = @(Get-FolderFiles)
     "Папка: $script:scanPath"
-    if ($files.Count -gt 2000) {
-        'Ограничение: показаны первые 2000 файлов, итог неполный.'
-        $files = @($files | Select-Object -First 2000)
-    }
+    foreach ($note in (Get-FolderScanNotes)) { $note }
     $sum = ($files | Measure-Object Length -Sum).Sum
     "Файлов: $($files.Count) | размер: $(Format-Size $sum)"
     'Крупнейшие файлы среди просмотренных:'
@@ -193,6 +287,7 @@ function Read-Folder {
 function Read-Duplicates {
     $files = @(Get-FolderFiles)
     "Папка: $script:scanPath"
+    foreach ($note in (Get-FolderScanNotes)) { $note }
     'Сравнение SHA-256. Файлы не изменяются.'
     if ($files.Count -gt 2000) {
         'Ограничение: просмотрены первые 2000 файлов.'
@@ -231,6 +326,7 @@ function Read-Duplicates {
 function Read-SortPlan {
     $files = @(Get-FolderFiles)
     "Папка: $script:scanPath"
+    foreach ($note in (Get-FolderScanNotes)) { $note }
     'Предложение по сортировке. Файлы НЕ перемещаются.'
     if ($files.Count -gt 2000) {
         'Ограничение: план только для первых 2000 файлов.'
@@ -266,7 +362,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.2.0'
+$form.Text = 'FLOW. / Windows 0.2.1'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -422,7 +518,7 @@ $choose.Add_Click({
     try {
         if ($dialog.ShowDialog($form) -eq 'OK') {
             $script:scanPath = $dialog.SelectedPath
-            $pathLabel.Text = $script:scanPath
+            $pathLabel.Text = if (Test-IsRootPath $script:scanPath) { "$($script:scanPath)  [корень диска]" } else { $script:scanPath }
         }
     } finally { $dialog.Dispose() }
 })
@@ -500,6 +596,20 @@ $run.Add_Click({
     if ($script:busy) { return }
     $script:queue = @($checks.CheckedIndices | ForEach-Object { [int]$_ } | Sort-Object)
     if ($script:queue.Count -eq 0) { $status.Text='Выберите хотя бы один шаг.'; return }
+    $folderTasksSelected = @($script:queue | Where-Object { $_ -in @(7,8,9) }).Count -gt 0
+    if ($folderTasksSelected -and (Test-IsRootPath $script:scanPath)) {
+        $answer = [Windows.Forms.MessageBox]::Show(
+            $form,
+            'Выбран корень диска. FLOW проверит только файлы непосредственно в корне, без вложенных папок. Системные и служебные файлы будут пропущены. Продолжить?',
+            'FLOW. / предупреждение',
+            [Windows.Forms.MessageBoxButtons]::YesNo,
+            [Windows.Forms.MessageBoxIcon]::Warning
+        )
+        if ($answer -ne [Windows.Forms.DialogResult]::Yes) {
+            $status.Text = 'Запуск анализа папки отменён.'
+            return
+        }
+    }
     $script:position = 0
     $script:failed = 0
     $script:cancel = $false
@@ -511,7 +621,7 @@ $run.Add_Click({
         Steps=$script:queue.Count; Errors=0; Result='Выполняется'; TaskNames=$selectedNames
     })
     $script:currentHistory = $script:runHistory.Count - 1
-    Add-Log ('FLOW. / '+(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))
+    Add-Log ('FLOW. / '+(Get-Date -Format 'dd.MM.yyyy HH:mm:ss'))
     Add-Log 'Режим чтения. Отчёт остаётся локально до явного сохранения или копирования.'
     Set-Busy $true
     $timer.Start()
@@ -558,8 +668,14 @@ if ($SmokeTest) {
         [IO.File]::WriteAllText((Join-Path $fixture 'example-copy.txt'),'FLOW smoke fixture')
         [IO.File]::WriteAllBytes((Join-Path $fixture 'example.png'),[byte[]]@(1,2,3,4))
         [IO.File]::WriteAllText((Join-Path $fixture 'example.html'),'<html><body>FLOW</body></html>')
+        $systemFixture = Join-Path $fixture 'pagefile.sys'
+        [IO.File]::WriteAllText($systemFixture,'FLOW system-file fixture')
+        [IO.File]::SetAttributes($systemFixture,([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System))
         $script:scanPath = $fixture
         $pathLabel.Text = $fixture
+        $driveRoot = [IO.Path]::GetPathRoot($fixture)
+        if (-not (Test-IsRootPath $driveRoot)) { throw 'Drive-root detection failed.' }
+        if (Test-IsRootPath $fixture) { throw 'Regular-folder detection failed.' }
         $preset.SelectedIndex = 3
         if ($checks.CheckedIndices.Count -ne $tasks.Count) { throw 'Full preset did not select every task.' }
         $form.Add_Shown({
@@ -587,8 +703,10 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'Документы' -or $output.Text -notmatch 'Изображения' -or $output.Text -notmatch 'Веб') { throw 'Incorrect file grouping.' }
                     if ($output.Text -notmatch 'Одинаковое содержимое' -or $output.Text -notmatch 'example-copy\.txt') { throw 'SHA-256 duplicate detection failed.' }
                     if ($output.Text -notmatch 'Память по приложениям' -or $output.Text -notmatch 'DNS example\.com') { throw 'New diagnostic steps are missing.' }
+                    if ($output.Text -notmatch 'Загрузка CPU \(оценка WMI\)' -or $output.Text -notmatch 'WinDivert:' -or $output.Text -notmatch 'Итоговая метрика') { throw 'CPU, WinDivert or effective-route diagnostics are missing.' }
+                    if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch 'dd\.MM\.yyyy') { throw 'System-file filtering or date formatting failed.' }
                     if ($script:runHistory.Count -ne 1 -or $script:runHistory[0].Result -ne 'Выполнение завершено' -or $script:runHistory[0].Errors -ne 0) { throw 'Session history was not recorded correctly.' }
-                    if (@([IO.Directory]::GetFiles($fixture)).Count -ne 4) { throw 'Fixture files changed.' }
+                    if (@([IO.Directory]::GetFiles($fixture)).Count -ne 5) { throw 'Fixture files changed.' }
                 } catch { $script:smokeError = $_.Exception.Message }
                 $form.Close()
             }
@@ -597,11 +715,11 @@ if ($SmokeTest) {
         Write-Output $output.Text
         if (-not $script:smokeRan) { throw 'UI did not start the test.' }
         if ($script:smokeError) { throw $script:smokeError }
-        Write-Output 'FLOW smoke test passed: UI + all 10 tasks.'
+        Write-Output 'FLOW smoke test passed: UI + all 10 tasks + CPU/route/driver/root/system-file checks.'
     } finally {
         $watch.Stop()
         $watch.Dispose()
-        foreach ($name in @('example.txt','example-copy.txt','example.png','example.html')) {
+        foreach ($name in @('example.txt','example-copy.txt','example.png','example.html','pagefile.sys')) {
             [IO.File]::Delete((Join-Path $fixture $name))
         }
         [IO.Directory]::Delete($fixture)
