@@ -1,0 +1,43 @@
+name: FLOW Windows CI
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-test:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse Windows PowerShell script
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/FLOW.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'PowerShell syntax errors' }
+          & .\windows\FLOW.ps1 -Check
+      - name: Check prohibited system-changing commands
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/FLOW.ps1'), [ref]$tokens, [ref]$errors)
+          $denied = @('Remove-Item','Move-Item','Set-ItemProperty','New-ItemProperty','Set-Service','Start-Service','Stop-Service','Restart-Service','Set-NetAdapter','Set-NetIPInterface','Set-ExecutionPolicy','Invoke-Expression','Register-ScheduledTask','Invoke-WebRequest','Invoke-RestMethod','Stop-Process','taskkill','sc.exe')
+          $bad = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
+          if ($bad.Count) { throw ('Forbidden commands: ' + ($bad.Extent.Text -join '; ')) }
+          if ((Get-Content windows/START.cmd -Raw) -match 'ExecutionPolicy|runas|schtasks') { if ((Get-Content windows/START.cmd -Raw) -match '(?i)-ExecutionPolicy|\brunas\b|\bschtasks\b') { throw 'Unsafe launcher' } }
+          Write-Host 'Command denylist and launcher checks passed.'
+      - name: Exercise real WinForms window and seven diagnostics
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -SmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Smoke test failed: $LASTEXITCODE" }
