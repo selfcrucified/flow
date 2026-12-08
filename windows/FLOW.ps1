@@ -704,7 +704,7 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'Одинаковое содержимое' -or $output.Text -notmatch 'example-copy\.txt') { throw 'SHA-256 duplicate detection failed.' }
                     if ($output.Text -notmatch 'Память по приложениям' -or $output.Text -notmatch 'DNS example\.com') { throw 'New diagnostic steps are missing.' }
                     if ($output.Text -notmatch 'Загрузка CPU \(оценка WMI\)' -or $output.Text -notmatch 'WinDivert:' -or $output.Text -notmatch 'Итоговая метрика') { throw 'CPU, WinDivert or effective-route diagnostics are missing.' }
-                    if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch 'dd\.MM\.yyyy') { throw 'System-file filtering or date formatting failed.' }
+                    if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch '\d{2}\.\d{2}\.\d{4}') { throw 'System-file filtering or date formatting failed.' }
                     if ($script:runHistory.Count -ne 1 -or $script:runHistory[0].Result -ne 'Выполнение завершено' -or $script:runHistory[0].Errors -ne 0) { throw 'Session history was not recorded correctly.' }
                     if (@([IO.Directory]::GetFiles($fixture)).Count -ne 5) { throw 'Fixture files changed.' }
                 } catch { $script:smokeError = $_.Exception.Message }
