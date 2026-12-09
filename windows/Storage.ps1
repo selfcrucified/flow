@@ -30,14 +30,17 @@ function Show-FlowDiskScan {
     $heading.ForeColor=$fg; $heading.Anchor='Left'
     $layout.Controls.Add($heading,0,0)
     $pathBar=New-Object Windows.Forms.TableLayoutPanel
-    $pathBar.Dock='Fill'; $pathBar.ColumnCount=2; $pathBar.RowCount=1
+    $pathBar.Dock='Fill'; $pathBar.ColumnCount=3; $pathBar.RowCount=1
     [void]$pathBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
     [void]$pathBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',130)))
+    [void]$pathBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',85)))
     $path=New-Object Windows.Forms.TextBox
     $path.Dock='Fill'; $path.ReadOnly=$true; $path.BackColor=$panel; $path.ForeColor=$fg
     $path.Text=if ($Test) {$fixture} else {Get-DownloadsPath}
     $choose=New-Button 'Выбрать' 120
     $pathBar.Controls.Add($path,0,0); $pathBar.Controls.Add($choose,1,0)
+    $up=New-Button 'Вверх' 75
+    $pathBar.Controls.Add($up,2,0)
     $layout.Controls.Add($pathBar,0,1)
     $bar=New-Object Windows.Forms.FlowLayoutPanel
     $bar.Dock='Fill'; $bar.WrapContents=$false
@@ -50,7 +53,8 @@ function Show-FlowDiskScan {
     $limit.SelectedIndex=1
     $copy=New-Button 'Копировать' 120
     $copy.Enabled=$false
-    $bar.Controls.AddRange(@($start,$stop,$limit,$copy))
+    $duplicates=New-Button 'Дубликаты' 125
+    $bar.Controls.AddRange(@($start,$stop,$limit,$copy,$duplicates))
     $layout.Controls.Add($bar,0,2)
     $report=New-Object Windows.Forms.TextBox
     $report.Dock='Fill'; $report.Multiline=$true; $report.ReadOnly=$true
@@ -58,13 +62,110 @@ function Show-FlowDiskScan {
     $report.BackColor=$bg; $report.ForeColor=$fg
     $report.Font=New-Object Drawing.Font('Consolas',10)
     $report.Text='Выбери папку или диск. FLOW читает только метаданные, не содержимое файлов.'
-    $layout.Controls.Add($report,0,3)
+    $tabs=New-Object Windows.Forms.TabControl
+    $tabs.Dock='Fill'
+    $reportTab=New-Object Windows.Forms.TabPage
+    $reportTab.Text='Отчёт'; $reportTab.BackColor=$bg
+    $reportTab.Controls.Add($report)
+    $mapTab=New-Object Windows.Forms.TabPage
+    $mapTab.Text='Карта'; $mapTab.BackColor=$bg
+    $mapLayout=New-Object Windows.Forms.TableLayoutPanel
+    $mapLayout.Dock='Fill';$mapLayout.ColumnCount=1;$mapLayout.RowCount=3
+    [void]$mapLayout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+    [void]$mapLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',42)))
+    [void]$mapLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',60)))
+    [void]$mapLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',40)))
+    $mapBar=New-Object Windows.Forms.FlowLayoutPanel
+    $mapBar.Dock='Fill';$mapBar.WrapContents=$false
+    $mapMode=New-Object Windows.Forms.ComboBox
+    $mapMode.Width=170;$mapMode.DropDownStyle='DropDownList'
+    [void]$mapMode.Items.AddRange(@('Папки','Расширения'));$mapMode.SelectedIndex=0
+    $search=New-Object Windows.Forms.TextBox
+    $search.Width=200;$search.BackColor=$panel;$search.ForeColor=$fg
+    $mapBar.Controls.AddRange(@($mapMode,(New-Label 'Фильтр списка'),$search))
+    $mapLayout.Controls.Add($mapBar,0,0)
+    $mapCanvas=New-Object Windows.Forms.Panel
+    $mapCanvas.Dock='Fill';$mapCanvas.BackColor=$bg
+    $mapLayout.Controls.Add($mapCanvas,0,1)
+    $mapList=New-Object Windows.Forms.ListView
+    $mapList.Dock='Fill';$mapList.View='Details';$mapList.FullRowSelect=$true;$mapList.MultiSelect=$false
+    $mapList.BackColor=$panel;$mapList.ForeColor=$fg
+    [void]$mapList.Columns.Add('Имя',260)
+    [void]$mapList.Columns.Add('Размер',135)
+    [void]$mapList.Columns.Add('Файлов',100)
+    [void]$mapList.Columns.Add('Доля',90)
+    $mapLayout.Controls.Add($mapList,0,2)
+    $mapTab.Controls.Add($mapLayout)
+    $tabs.TabPages.AddRange(@($reportTab,$mapTab))
+    $layout.Controls.Add($tabs,0,3)
     $status=New-Label 'Только чтение. Лимит времени 180 с; отмена между операциями файловой системы.'
     $status.AutoSize=$false; $status.Dock='Fill'
     $layout.Controls.Add($status,0,4)
-    $state=@{Job=$null;Result=$null;Closing=$false;Error=$null;Deadline=[DateTime]::UtcNow.AddSeconds(90)}
+    $state=@{Job=$null;Result=$null;Closing=$false;Error=$null;Mode=$false;Deadline=[DateTime]::UtcNow.AddSeconds(90)}
+    $tip=New-Object Windows.Forms.ToolTip
+    function Clear-ScanMap {
+        $tip.RemoveAll()
+        foreach ($control in @($mapCanvas.Controls | ForEach-Object {$_})) { $mapCanvas.Controls.Remove($control);$control.Dispose() }
+        $mapList.Items.Clear()
+    }
+    function Open-ScanFolder($item) {
+        if ($state.Job -or -not $item -or -not $item.Path) {return}
+        $path.Text=$item.Path
+        $start.PerformClick()
+    }
+    function Update-ScanMap {
+        Clear-ScanMap
+        if (-not $state.Result) {return}
+        $r=$state.Result
+        $items=if ($mapMode.SelectedIndex -eq 0) {$r.Folders} else {$r.Extensions}
+        $tiles=@([Flow.StorageMap]::Build($items))
+        $palette=@('#78434B','#52667A','#49695F','#735D48','#655578','#486E78','#69636D','#816B47')
+        $w=$mapCanvas.ClientSize.Width;$h=$mapCanvas.ClientSize.Height
+        if ($w -gt 0 -and $h -gt 0) {
+            $index=0
+            foreach ($tile in $tiles) {
+                $x=[int][Math]::Round($tile.X*$w);$y=[int][Math]::Round($tile.Y*$h)
+                $tw=[int][Math]::Round(($tile.X+$tile.W)*$w)-$x
+                $th=[int][Math]::Round(($tile.Y+$tile.H)*$h)-$y
+                if ($tw -lt 2 -or $th -lt 2) {continue}
+                $button=New-Object Windows.Forms.Button
+                $button.FlatStyle='Flat';$button.FlatAppearance.BorderSize=0
+                $button.BackColor=[Drawing.ColorTranslator]::FromHtml($palette[$index % $palette.Count]);$button.ForeColor=[Drawing.Color]::White
+                $button.Bounds=New-Object Drawing.Rectangle($x,$y,($tw-1),($th-1))
+                $button.Tag=$tile.Item
+                if ($tw -ge 60 -and $th -ge 32) {$button.Text="$($tile.Item.Name)$NL$(Format-Size $tile.Item.Bytes)"}
+                $tip.SetToolTip($button,"$($tile.Item.Name) | $(Format-Size $tile.Item.Bytes)")
+                $button.Add_Click({param($sender,$e) Open-ScanFolder $sender.Tag})
+                $mapCanvas.Controls.Add($button)
+                $index++
+            }
+        }
+        $needle=$search.Text.Trim()
+        $mapList.BeginUpdate()
+        try {
+            foreach ($item in @($items | Where-Object {-not $needle -or $_.Name.IndexOf($needle,[StringComparison]::OrdinalIgnoreCase) -ge 0} | Select-Object -First 500)) {
+                $li=New-Object Windows.Forms.ListViewItem([string]$item.Name)
+                $li.Tag=$item
+                [void]$li.SubItems.Add((Format-Size $item.Bytes))
+                [void]$li.SubItems.Add([string]$item.Count)
+                [void]$li.SubItems.Add($(if ($r.Bytes -gt 0) {'{0:N1}%' -f (100*$item.Bytes/$r.Bytes)} else {'0%'}))
+                [void]$mapList.Items.Add($li)
+            }
+        } finally {$mapList.EndUpdate()}
+    }
+    $mapMode.Add_SelectedIndexChanged({Update-ScanMap})
+    $search.Add_TextChanged({Update-ScanMap})
+    $mapCanvas.Add_Resize({Update-ScanMap})
+    $mapList.Add_DoubleClick({if ($mapList.SelectedItems.Count -eq 1) {Open-ScanFolder $mapList.SelectedItems[0].Tag}})
+    $up.Add_Click({
+        if ($state.Job) {return}
+        try {
+            $parent=[IO.Directory]::GetParent($path.Text)
+            if ($parent) {$path.Text=$parent.FullName;$start.PerformClick()}
+        } catch {$status.Text=$_.Exception.Message}
+    })
     function Set-ScanBusy([bool]$busy) {
-        foreach ($c in @($start,$choose,$limit)) {$c.Enabled=-not $busy}
+        foreach ($c in @($start,$choose,$limit,$duplicates,$up)) {$c.Enabled=-not $busy}
         $stop.Enabled=$busy
         $copy.Enabled=(-not $busy -and $null -ne $state.Result)
     }
@@ -75,6 +176,7 @@ function Show-FlowDiskScan {
             'Cancelled' {'Отменено'}
             'TimeLimit' {'Достигнут лимит времени'}
             'EntryLimit' {'Достигнут лимит записей'}
+            'ReadLimit' {'Достигнут лимит чтения содержимого'}
             default {'Ошибка обхода'}
         }
         [void]$lines.Add("$reason | $($r.Root)")
@@ -93,7 +195,20 @@ function Show-FlowDiskScan {
         }
         [void]$lines.Add(''); [void]$lines.Add('КРУПНЕЙШИЕ ФАЙЛЫ (до 100)')
         foreach ($x in $r.Largest) { [void]$lines.Add(('{0,14} | {1}' -f (Format-Size $x.Bytes),$x.Name)) }
+        if ($state.Mode) {
+            [void]$lines.Add('');[void]$lines.Add('ДУБЛИКАТЫ / размер + выборочный SHA-256 + полный SHA-256')
+            [void]$lines.Add("Групп: $($r.Duplicates.Count) | кандидатов: $($r.DuplicateCandidates) | прочитано: $(Format-Size $r.HashBytes)")
+            [void]$lines.Add("Пропущено: $($r.HashSkipped) | файлов с несколькими ссылками: $($r.HardlinkSkipped) | ошибок: $($r.HashErrors)")
+            if ($r.DuplicateIncomplete) {[void]$lines.Add('ВНИМАНИЕ: поиск дубликатов неполный.')}
+            foreach ($g in $r.Duplicates) {
+                [void]$lines.Add("Совпадение SHA-256: $($g.Paths.Count) файлов | $(Format-Size $g.Size) каждый | $($g.Hash)")
+                [void]$lines.Add("  Логический объём лишних копий: $(Format-Size ($g.Size*($g.Paths.Count-1))) (не прогноз освобождения места)")
+                foreach ($p in $g.Paths) {[void]$lines.Add("  $p")}
+            }
+            [void]$lines.Add('Совпадение относится к моменту чтения. Никаких изменений файлов.')
+        }
         $report.Text=$lines -join [Environment]::NewLine
+        Update-ScanMap
         $status.Text="$reason. Ничего не изменено."
     }
     $choose.Add_Click({
@@ -102,19 +217,25 @@ function Show-FlowDiskScan {
         $dlg.Description='Локальная папка или фиксированный диск'
         try {
             if ([IO.Directory]::Exists($path.Text)) {$dlg.SelectedPath=$path.Text}
-            if ($dlg.ShowDialog($win) -eq 'OK') {$path.Text=$dlg.SelectedPath}
+            if ($dlg.ShowDialog($win) -eq 'OK') {$path.Text=$dlg.SelectedPath;$state.Result=$null;Clear-ScanMap;$copy.Enabled=$false;$report.Text='Выбрана новая папка. Запусти сканирование.'}
         } finally {$dlg.Dispose()}
     })
-    $start.Add_Click({
+    function Start-StorageScan([bool]$dupes) {
         if ($state.Job) {return}
         try {
             $state.Result=$null
+            Clear-ScanMap
             $state.Error=$null
-            $state.Job=[Flow.DiskScan]::Start($path.Text,@(100000,500000,2000000)[$limit.SelectedIndex],180)
+            $state.Mode=$dupes
+            $state.Job=[Flow.DiskScan]::Start($path.Text,@(100000,500000,2000000)[$limit.SelectedIndex],180,$dupes)
             Set-ScanBusy $true
-            $report.Text='Сканирование метаданных...'
+            $report.Text=if ($dupes) {'Поиск дубликатов: метаданные и содержимое кандидатов...'} else {'Сканирование метаданных...'}
             $status.Text='Сканирование...'
         } catch {$state.Error=$_.Exception.Message;$status.Text=$state.Error;Set-ScanBusy $false}
+    }
+    $start.Add_Click({Start-StorageScan $false})
+    $duplicates.Add_Click({
+        if ($Test -or [Windows.Forms.MessageBox]::Show($win,'Поиск прочитает содержимое файлов одинакового размера. Лимит 4 ГиБ чтения, 180 секунд. Продолжить?','FLOW.',[Windows.Forms.MessageBoxButtons]::YesNo) -eq 'Yes') {Start-StorageScan $true}
     })
     $stop.Add_Click({if ($state.Job) {$state.Job.Cancel();$stop.Enabled=$false;$status.Text='Запрошена остановка...'}})
     $copy.Add_Click({try {[Windows.Forms.Clipboard]::SetText($report.Text)} catch {$status.Text=$_.Exception.Message}})
@@ -146,6 +267,21 @@ function Show-FlowDiskScan {
                 try {[void][Flow.DiskScan]::Validate('\\example.invalid\share')} catch {$invalid=$true}
                 if (-not $invalid) {throw 'UNC rejection failed.'}
                 if ([IO.File]::ReadAllBytes((Join-Path $fixture 'nested\b.bin')).Length -ne 5) {throw 'Fixture modified.'}
+                $tiles=@([Flow.StorageMap]::Build($r.Folders))
+                $area=($tiles | ForEach-Object {$_.W*$_.H} | Measure-Object -Sum).Sum
+                if ($tiles.Count -ne 2 -or [Math]::Abs($area-1) -gt 0.00001 -or $mapList.Items.Count -ne 2) {throw 'Map layout or list failed.'}
+                $search.Text='nested'
+                if ($mapList.Items.Count -ne 1 -or -not $mapList.Items[0].Tag.Path) {throw 'Map search/navigation path failed.'}
+                $search.Text=''
+                [IO.File]::WriteAllBytes((Join-Path $fixture 'nested\copy.txt'),[byte[]]@(1,2,3))
+                [IO.File]::WriteAllBytes((Join-Path $fixture 'different.txt'),[byte[]]@(1,2,4))
+                $dup=[Flow.DiskScan]::Start($fixture,100,30,$true)
+                try {
+                    $v=$dup.Work.GetAwaiter().GetResult()
+                    if ($v.Duplicates.Count -ne 1 -or $v.Duplicates[0].Paths.Count -ne 2 -or $v.Duplicates[0].Size -ne 3 -or $v.HashErrors -ne 0) {throw 'Recursive duplicate test failed.'}
+                    $state.Mode=$true;Show-ScanResult $v
+                    if ($report.Text -notmatch 'ДУБЛИКАТЫ' -or $report.Text -notmatch 'copy\.txt') {throw 'Duplicate report failed.'}
+                } finally {$dup.Dispose()}
                 $win.Close()
             } elseif ($state.Closing) {$win.Close()}
         } catch {
@@ -173,13 +309,15 @@ function Show-FlowDiskScan {
         if ($Test) {
             if ($state.Error) {throw $state.Error}
             if ($null -eq $state.Result) {throw 'No scan result.'}
-            Write-Output 'FLOW disk scan passed: nested metadata, exclusions, aggregation, bounds, UI and UNC rejection.'
+            Write-Output 'FLOW storage passed: recursive scan, bounds, map area, filter, duplicate hashes and unchanged files.'
         }
     } finally {
-        $tick.Stop();$tick.Dispose();$win.Dispose()
+        $tick.Stop();$tick.Dispose();$tip.Dispose();$win.Dispose()
         if ($state.Job) {$state.Job.Cancel()}
         if ($Test -and $fixture -and -not $state.Job) {
             [IO.File]::Delete((Join-Path $fixture 'a.txt'))
+            [IO.File]::Delete((Join-Path $fixture 'different.txt'))
+            [IO.File]::Delete((Join-Path $fixture 'nested\copy.txt'))
             [IO.File]::Delete((Join-Path $fixture 'nested\b.bin'))
             [IO.File]::Delete((Join-Path $fixture 'nested\pagefile.sys'))
             [IO.Directory]::Delete((Join-Path $fixture 'nested'))
