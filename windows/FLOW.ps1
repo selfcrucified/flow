@@ -1,11 +1,11 @@
-﻿# FLOW. Windows 0.3.2
+﻿# FLOW. Windows 0.3.3
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
 param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest, [switch]$ProcessSmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.3.2 - script parsed.'
+    Write-Output 'FLOW. Windows 0.3.3 - script parsed.'
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -342,6 +342,7 @@ function Read-SortPlan {
         }
 }
 . (Join-Path $PSScriptRoot 'Events.ps1')
+. (Join-Path $PSScriptRoot 'Hardware.ps1')
 $tasks = @(
     @{ Title='Система и память'; Run={ Read-System } }
     @{ Title='Свободное место на дисках'; Run={ Read-Disks } }
@@ -354,6 +355,7 @@ $tasks = @(
     @{ Title='План сортировки папки'; Run={ Read-SortPlan } }
     @{ Title='Поиск дубликатов SHA-256'; Run={ Read-Duplicates } }
     @{ Title='Сбои и события Windows'; Run={ Read-FlowEvents } }
+    @{ Title='Паспорт оборудования'; Run={ Read-FlowHardware } }
 )
 $script:scanPath = Get-DownloadsPath
 $script:busy = $false
@@ -364,7 +366,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.3.2'
+$form.Text = 'FLOW. / Windows 0.3.3'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -479,7 +481,7 @@ $preset.Dock = 'Top'
 $preset.DropDownStyle = 'DropDownList'
 $preset.BackColor = $bg
 $preset.ForeColor = $fg
-[void]$preset.Items.AddRange(@('Снимок компьютера','Проблемы с VPN / сетью','Разбор загрузок','Полная диагностика','Сбои Windows','Свой набор'))
+[void]$preset.Items.AddRange(@('Снимок компьютера','Проблемы с VPN / сетью','Разбор загрузок','Полная диагностика','Сбои Windows','Оборудование','Свой набор'))
 $left.Controls.Add($preset,0,1)
 $left.Controls.Add((New-Label 'ШАГИ (В ПОРЯДКЕ ВЫПОЛНЕНИЯ)'),0,2)
 $checks = New-Object Windows.Forms.CheckedListBox
@@ -530,8 +532,9 @@ $preset.Add_SelectedIndexChanged({
         0 { @(0,1,2,3) }
         1 { @(4,5,6) }
         2 { @(7,8,9) }
-        3 { @(0..10) }
+        3 { @(0..11) }
         4 { @(10) }
+        5 { @(11) }
         default { return }
     }
     $script:settingPreset = $true
@@ -542,7 +545,7 @@ $preset.Add_SelectedIndexChanged({
 $checks.Add_ItemCheck({
     if (-not $script:settingPreset -and -not $script:busy) {
         $script:settingPreset = $true
-        try { $preset.SelectedIndex = 5 } finally { $script:settingPreset = $false }
+        try { $preset.SelectedIndex = 6 } finally { $script:settingPreset = $false }
     }
 })
 $preset.SelectedIndex = 0
@@ -651,7 +654,7 @@ $run.Add_Click({
     $script:cancel = $false
     $output.Clear()
     $selectedNames = @($script:queue | ForEach-Object { $tasks[$_].Title })
-    $scenario = if ($preset.SelectedIndex -ge 0 -and $preset.SelectedIndex -lt 5) { [string]$preset.SelectedItem } else { 'Свой набор' }
+    $scenario = if ($preset.SelectedIndex -ge 0 -and $preset.SelectedIndex -lt 6) { [string]$preset.SelectedItem } else { 'Свой набор' }
     [void]$script:runHistory.Add([pscustomobject]@{
         Started=Get-Date; Finished=$null; Scenario=$scenario
         Steps=$script:queue.Count; Errors=0; Result='Выполняется'; TaskNames=$selectedNames
@@ -716,6 +719,12 @@ if ($SmokeTest) {
         if ((Get-FlowEventCategory ([pscustomobject]@{ProviderName='Application Error';Id=1000})) -ne 'Сбой приложения') { throw 'Application event categorization failed.' }
         $preset.SelectedIndex = 4
         if ($checks.CheckedIndices.Count -ne 1 -or $checks.CheckedIndices[0] -ne 10) { throw 'Event preset selection failed.' }
+        $gpuFixture=@(Convert-FlowNvidiaCsv '0, NVIDIA Test GPU, 51, 1800, 9000, 16384, 1024, 0')
+        if ($gpuFixture.Count -ne 1 -or $gpuFixture[0].MemoryTotal -ne 16384 -or $gpuFixture[0].Utilization -ne 0) { throw 'NVIDIA parser lost capacity or zero.' }
+        $gpuMissing=@(Convert-FlowNvidiaCsv '1, Test, N/A, [Not Supported], N/A, N/A, N/A, N/A')
+        if ($gpuMissing.Count -ne 1 -or $null -ne $gpuMissing[0].Temperature -or $null -ne $gpuMissing[0].MemoryTotal) { throw 'NVIDIA missing value handling failed.' }
+        $preset.SelectedIndex = 5
+        if ($checks.CheckedIndices.Count -ne 1 -or $checks.CheckedIndices[0] -ne 11) { throw 'Hardware preset selection failed.' }
         $preset.SelectedIndex = 3
         if ($checks.CheckedIndices.Count -ne $tasks.Count) { throw 'Full preset did not select every task.' }
         $form.Add_Shown({
@@ -746,6 +755,7 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'Загрузка CPU \(оценка WMI\)' -or $output.Text -notmatch 'WinDivert:' -or $output.Text -notmatch 'Итоговая метрика') { throw 'CPU, WinDivert or effective-route diagnostics are missing.' }
                     if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch '\d{2}\.\d{2}\.\d{4}') { throw 'System-file filtering or date formatting failed.' }
                     if ($output.Text -notmatch 'События Windows за последние 7 дней' -or $output.Text -notmatch 'Записей в выборке:') { throw 'Event report missing.' }
+                    if ($output.Text -notmatch 'Паспорт оборудования \(CIM / SMBIOS' -or $output.Text -notmatch 'МОДУЛИ ОПЕРАТИВНОЙ ПАМЯТИ' -or $output.Text -notmatch 'ФИЗИЧЕСКИЕ НАКОПИТЕЛИ') { throw 'Hardware report missing.' }
                     if ($script:runHistory.Count -ne 1 -or $script:runHistory[0].Result -ne 'Выполнение завершено' -or $script:runHistory[0].Errors -ne 0) { throw 'Session history was not recorded correctly.' }
                     if (@([IO.Directory]::GetFiles($fixture)).Count -ne 5) { throw 'Fixture files changed.' }
                 } catch { $script:smokeError = $_.Exception.Message }
@@ -756,7 +766,7 @@ if ($SmokeTest) {
         Write-Output $output.Text
         if (-not $script:smokeRan) { throw 'UI did not start the test.' }
         if ($script:smokeError) { throw $script:smokeError }
-        Write-Output 'FLOW smoke test passed: UI + all 11 tasks + event categorization and preset checks.'
+        Write-Output 'FLOW smoke test passed: UI + all 12 tasks + hardware parser and preset checks.'
     } finally {
         $watch.Stop()
         $watch.Dispose()
