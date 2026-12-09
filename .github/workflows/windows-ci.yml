@@ -60,3 +60,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -ProcessSmokeTest
           if ($LASTEXITCODE -ne 0) { throw "Process smoke test failed: $LASTEXITCODE" }
+      - name: Exercise opt-in snapshots, persistence, comparisons and validation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -SnapshotSmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Snapshot smoke test failed: $LASTEXITCODE" }
