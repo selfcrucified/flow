@@ -1,11 +1,12 @@
-﻿# FLOW. Windows 0.6.2-preview
+﻿# FLOW. Windows 0.6.3-preview
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
 param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest, [switch]$ProcessSmokeTest, [switch]$SnapshotSmokeTest, [switch]$StorageSmokeTest)
 $ErrorActionPreference = 'Stop'
+$script:FlowVersion = '0.6.3-preview'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.6.2-preview - script parsed.'
+    Write-Output "FLOW. Windows $script:FlowVersion - script parsed."
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -427,7 +428,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.6.2-preview'
+$form.Text = "FLOW. / Windows $script:FlowVersion"
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -749,7 +750,7 @@ $run.Add_Click({
         Steps=$script:queue.Count; Errors=0; Result='Выполняется'; TaskNames=$selectedNames
     })
     $script:currentHistory = $script:runHistory.Count - 1
-    Add-Log ('FLOW. / Windows 0.6.2-preview / '+(Get-Date -Format 'dd.MM.yyyy HH:mm:ss'))
+    Add-Log ("FLOW. / Windows $script:FlowVersion / "+(Get-Date -Format 'dd.MM.yyyy HH:mm:ss'))
     Add-Log 'Режим чтения. Отчёт остаётся локально до явного сохранения или копирования.'
     Set-Busy $true
     $timer.Start()
@@ -819,6 +820,12 @@ if ($SmokeTest) {
         if ($gpuMissing.Count -ne 1 -or $null -ne $gpuMissing[0].Temperature -or $null -ne $gpuMissing[0].MemoryTotal) { throw 'NVIDIA missing value handling failed.' }
         $preset.SelectedIndex = 5
         if ($checks.CheckedIndices.Count -ne 1 -or $checks.CheckedIndices[0] -ne 11) { throw 'Hardware preset selection failed.' }
+        $stamp=[datetime]::UtcNow
+        $identityKey="42:$($stamp.Ticks)"
+        $identityIndex=@{42=@($identityKey)}
+        if ((Find-FlowAuditIdentity $identityIndex 42 $stamp) -ne $identityKey -or (Find-FlowAuditIdentity $identityIndex 42 ($stamp.AddSeconds(1))) -or (Find-FlowAuditIdentity $identityIndex 43 $stamp)) {throw 'Process identity lookup failed.'}
+        $identityIndex[42]=@($identityKey,"42:$($stamp.AddTicks(1).Ticks)")
+        if (Find-FlowAuditIdentity $identityIndex 42 $stamp) {throw 'Ambiguous process identity accepted.'}
         $miner=@(Get-FlowAuditSignals 'xmrig.exe' 'C:\Users\Test\Downloads\xmrig.exe' 'xmrig --url stratum+tcp://example.invalid:3333' 25 0)
         if ($miner.Count -lt 4 -or ($miner -join ' ') -notmatch 'майнинг') { throw 'Miner heuristic fixture failed.' }
         $ordinary=@(Get-FlowAuditSignals 'render.exe' 'C:\Program Files\Renderer\render.exe' '' 90 95)
@@ -869,7 +876,7 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch '\d{2}\.\d{2}\.\d{4}') { throw 'System-file filtering or date formatting failed.' }
                     if ($output.Text -notmatch 'События Windows за последние 7 дней' -or $output.Text -notmatch 'Записей в выборке:') { throw 'Event report missing.' }
                     if ($output.Text -notmatch 'Паспорт оборудования \(CIM / SMBIOS' -or $output.Text -notmatch 'МОДУЛИ ОПЕРАТИВНОЙ ПАМЯТИ' -or $output.Text -notmatch 'ФИЗИЧЕСКИЕ НАКОПИТЕЛИ') { throw 'Hardware report missing.' }
-                    if ($output.Text -notmatch 'АУДИТ АВТОЗАПУСКА' -or $output.Text -notmatch 'ПРОВЕРКА ПОДОЗРИТЕЛЬНЫХ ПРОЦЕССОВ') { throw 'Security report missing.' }
+                    if ($output.Text -notmatch 'АУДИТ АВТОЗАПУСКА' -or $output.Text -notmatch 'ПРОВЕРКА ПОДОЗРИТЕЛЬНЫХ ПРОЦЕССОВ' -or $output.Text -notmatch 'Покрытие: путь') { throw 'Security report missing.' }
                     if ($output.Text -notmatch 'СОЕДИНЕНИЯ И ПОРТЫ' -or $output.Text -notmatch 'IPv6 / адреса') { throw 'Network inventory missing.' }
                     if ($script:runHistory.Count -ne 1 -or $script:runHistory[0].Result -ne 'Выполнение завершено' -or $script:runHistory[0].Errors -ne 0) { throw 'Session history was not recorded correctly.' }
                     if (@([IO.Directory]::GetFiles($fixture)).Count -ne 7) { throw 'Fixture files changed.' }
