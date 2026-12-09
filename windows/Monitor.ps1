@@ -8,6 +8,11 @@ function Format-FlowNetworkRates([double]$RxMB,[double]$TxMB) {
 }
 function Show-FlowMonitor {
     param([System.Windows.Forms.Form]$Owner, [switch]$Test)
+    if ($Test) {
+        $low=Format-FlowNetworkRates 0.0008 0.0015
+        $high=Format-FlowNetworkRates 12.5 3.25
+        if ($low -notmatch 'КБ/с' -or $high -notmatch 'МБ/с') {throw 'Network rate units failed.'}
+    }
     Add-Type -AssemblyName System.Windows.Forms.DataVisualization
     # Prefer documented, non-privileged Win32 calls for fast CPU/RAM sampling.
     # If the local compiler or API is unavailable, keep the existing CIM fallback.
@@ -320,12 +325,7 @@ namespace Flow {
         } catch {
             $state.Failure=$_.Exception.Message
             $foot.Text="Ошибка измерения: $($state.Failure)"
-            if ($Test) {
-                $low=Format-FlowNetworkRates 0.0008 0.0015
-                $high=Format-FlowNetworkRates 12.5 3.25
-                if ($low -notmatch 'КБ/с' -or $high -notmatch 'МБ/с') {throw 'Network rate units failed.'}
-                $win.Close()
-            }
+            if ($Test) { $win.Close() }
             else {
                 if ($state.Pipe) { $state.Pipe.Dispose() }
                 $state.Pipe=$null; $state.Pending=$null
