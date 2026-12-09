@@ -1,11 +1,11 @@
-﻿# FLOW. Windows 0.4.2
+﻿# FLOW. Windows 0.5.0
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
-param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest, [switch]$ProcessSmokeTest, [switch]$SnapshotSmokeTest)
+param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest, [switch]$ProcessSmokeTest, [switch]$SnapshotSmokeTest, [switch]$StorageSmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.4.2 - script parsed.'
+    Write-Output 'FLOW. Windows 0.5.0 - script parsed.'
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -372,7 +372,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.4.2'
+$form.Text = 'FLOW. / Windows 0.5.0'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -403,6 +403,11 @@ function New-Label([string]$value) {
 . (Join-Path $PSScriptRoot 'Monitor.ps1')
 . (Join-Path $PSScriptRoot 'Processes.ps1')
 . (Join-Path $PSScriptRoot 'Snapshots.ps1')
+. (Join-Path $PSScriptRoot 'Storage.ps1')
+if ($StorageSmokeTest) {
+    try { Show-FlowDiskScan -Test } finally { $form.Dispose() }
+    return
+}
 if ($SnapshotSmokeTest) {
     try { Show-FlowSnapshots -Test } finally { $form.Dispose() }
     return
@@ -431,12 +436,13 @@ $title.ForeColor = $fg
 $title.Anchor = 'Left'
 $titleBar = New-Object Windows.Forms.TableLayoutPanel
 $titleBar.Dock = 'Fill'
-$titleBar.ColumnCount = 4
+$titleBar.ColumnCount = 5
 $titleBar.RowCount = 1
 [void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
 [void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',160)))
 [void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',140)))
 [void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',130)))
+[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',115)))
 $titleBar.Controls.Add($title,0,0)
 $monitor = New-Button 'Мониторинг' 150
 $monitor.BackColor = $accent
@@ -448,6 +454,13 @@ $titleBar.Controls.Add($processes,2,0)
 $snapshots = New-Button 'Снимки' 120
 $snapshots.Anchor = 'Right'
 $titleBar.Controls.Add($snapshots,3,0)
+$storage = New-Button 'Файлы' 105
+$storage.Anchor = 'Right'
+$titleBar.Controls.Add($storage,4,0)
+$storage.Add_Click({
+    try { Show-FlowDiskScan -Owner $form }
+    catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Файлы') }
+})
 $snapshots.Add_Click({
     try { Show-FlowSnapshots -Owner $form }
     catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Снимки') }
@@ -634,7 +647,7 @@ $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 100
 function Set-Busy([bool]$value) {
     $script:busy = $value
-    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor,$processes,$snapshots)) { $c.Enabled = -not $value }
+    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor,$processes,$snapshots,$storage)) { $c.Enabled = -not $value }
     $stop.Enabled = $value
 }
 function Finish-Run {
