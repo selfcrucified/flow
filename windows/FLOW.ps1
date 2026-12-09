@@ -1,11 +1,11 @@
-﻿# FLOW. Windows 0.4.1
+﻿# FLOW. Windows 0.4.2
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
 param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest, [switch]$ProcessSmokeTest, [switch]$SnapshotSmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.4.1 - script parsed.'
+    Write-Output 'FLOW. Windows 0.4.2 - script parsed.'
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -344,6 +344,8 @@ function Read-SortPlan {
 . (Join-Path $PSScriptRoot 'Events.ps1')
 . (Join-Path $PSScriptRoot 'Hardware.ps1')
 . (Join-Path $PSScriptRoot 'Security.ps1')
+. (Join-Path $PSScriptRoot 'Evidence.ps1')
+. (Join-Path $PSScriptRoot 'Network.ps1')
 $tasks = @(
     @{ Title='Система и память'; Run={ Read-System } }
     @{ Title='Свободное место на дисках'; Run={ Read-Disks } }
@@ -359,6 +361,7 @@ $tasks = @(
     @{ Title='Паспорт оборудования'; Run={ Read-FlowHardware } }
     @{ Title='Автозапуск и программы'; Run={ Read-FlowStartupAudit } }
     @{ Title='Подозрительные процессы'; Run={ Read-FlowSuspiciousProcesses } }
+    @{ Title='Соединения, порты и IPv6'; Run={ Read-FlowNetworkInventory } }
 )
 $script:scanPath = Get-DownloadsPath
 $script:busy = $false
@@ -369,7 +372,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.4.1'
+$form.Text = 'FLOW. / Windows 0.4.2'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -546,12 +549,12 @@ $preset.Add_SelectedIndexChanged({
     if ($script:settingPreset) { return }
     $indices = switch ($preset.SelectedIndex) {
         0 { @(0,1,2,3) }
-        1 { @(4,5,6) }
+        1 { @(4,5,6,14) }
         2 { @(7,8,9) }
-        3 { @(0..13) }
+        3 { @(0..14) }
         4 { @(10) }
         5 { @(11) }
-        6 { @(12,13) }
+        6 { @(12,13,14) }
         default { return }
     }
     $script:settingPreset = $true
@@ -716,7 +719,7 @@ if ($SmokeTest) {
     [void][IO.Directory]::CreateDirectory($fixture)
     $watch = New-Object Windows.Forms.Timer
     $watch.Interval = 100
-    $deadline = [DateTime]::UtcNow.AddSeconds(90)
+    $deadline = [DateTime]::UtcNow.AddSeconds(150)
     $script:smokeError = $null
     $script:smokeRan = $false
     try {
@@ -749,7 +752,16 @@ if ($SmokeTest) {
         $spoof=@(Get-FlowAuditSignals 'svchost.exe' 'C:\Users\Test\Temp\svchost.exe' '' $null $null)
         if (($spoof -join ' ') -notmatch 'системного процесса') { throw 'System name spoof fixture failed.' }
         $preset.SelectedIndex = 6
-        if ($checks.CheckedIndices.Count -ne 2 -or $checks.CheckedIndices[0] -ne 12 -or $checks.CheckedIndices[1] -ne 13) { throw 'Security preset selection failed.' }
+        if ($checks.CheckedIndices.Count -ne 3 -or $checks.CheckedIndices[0] -ne 12 -or $checks.CheckedIndices[1] -ne 13 -or $checks.CheckedIndices[2] -ne 14) { throw 'Security preset selection failed.' }
+        if ((Format-FlowEndpoint '::1' 443) -ne '[::1]:443' -or (Get-FlowAddressScope '::ffff:192.168.1.1') -ne 'частный' -or (Get-FlowAddressScope '100.64.1.2') -ne 'CGNAT') { throw 'Endpoint formatting or scope failed.' }
+        $evidence=@(Read-FlowFileEvidence (Join-Path $fixture 'example.txt')) -join ' '
+        $expectedHash=(Get-FileHash -LiteralPath (Join-Path $fixture 'example.txt') -Algorithm SHA256).Hash
+        if ($evidence -notmatch $expectedHash -or $evidence -notmatch 'Authenticode:') { throw 'Local file evidence failed.' }
+        Initialize-FlowOfflineTrust
+        $trustCode=[Flow.OfflineTrust]::Verify((Join-Path $fixture 'example.txt'))
+        if ($trustCode -notmatch '^[0-9A-F]{8}$' -or $trustCode -eq '00000000') { throw 'Unsigned fixture trust check failed.' }
+        $preset.SelectedIndex = 1
+        if ($checks.CheckedIndices.Count -ne 4 -or $checks.CheckedIndices[3] -ne 14) { throw 'Network preset selection failed.' }
         $preset.SelectedIndex = 3
         if ($checks.CheckedIndices.Count -ne $tasks.Count) { throw 'Full preset did not select every task.' }
         $form.Add_Shown({
@@ -782,6 +794,7 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'События Windows за последние 7 дней' -or $output.Text -notmatch 'Записей в выборке:') { throw 'Event report missing.' }
                     if ($output.Text -notmatch 'Паспорт оборудования \(CIM / SMBIOS' -or $output.Text -notmatch 'МОДУЛИ ОПЕРАТИВНОЙ ПАМЯТИ' -or $output.Text -notmatch 'ФИЗИЧЕСКИЕ НАКОПИТЕЛИ') { throw 'Hardware report missing.' }
                     if ($output.Text -notmatch 'АУДИТ АВТОЗАПУСКА' -or $output.Text -notmatch 'ПРОВЕРКА ПОДОЗРИТЕЛЬНЫХ ПРОЦЕССОВ') { throw 'Security report missing.' }
+                    if ($output.Text -notmatch 'СОЕДИНЕНИЯ И ПОРТЫ' -or $output.Text -notmatch 'IPv6 / адреса') { throw 'Network inventory missing.' }
                     if ($script:runHistory.Count -ne 1 -or $script:runHistory[0].Result -ne 'Выполнение завершено' -or $script:runHistory[0].Errors -ne 0) { throw 'Session history was not recorded correctly.' }
                     if (@([IO.Directory]::GetFiles($fixture)).Count -ne 5) { throw 'Fixture files changed.' }
                 } catch { $script:smokeError = $_.Exception.Message }
@@ -792,7 +805,7 @@ if ($SmokeTest) {
         Write-Output $output.Text
         if (-not $script:smokeRan) { throw 'UI did not start the test.' }
         if ($script:smokeError) { throw $script:smokeError }
-        Write-Output 'FLOW smoke test passed: UI + all 14 tasks + hardware parser and security heuristic checks.'
+        Write-Output 'FLOW smoke test passed: UI + all 15 tasks + network and local evidence checks.'
     } finally {
         $watch.Stop()
         $watch.Dispose()
