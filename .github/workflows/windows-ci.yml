@@ -66,7 +66,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -SnapshotSmokeTest
           if ($LASTEXITCODE -ne 0) { throw "Snapshot smoke test failed: $LASTEXITCODE" }
-      - name: Exercise recursive scanner, storage map and duplicate hashes
+      - name: Exercise storage scanner, map, duplicates and action simulation
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
