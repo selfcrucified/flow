@@ -1,5 +1,11 @@
 ﻿# FLOW. live monitor / Windows PowerShell 5.1
 # No writes, no external requests, no admin. One worker only while the window is open.
+function Format-FlowNetworkRates([double]$RxMB,[double]$TxMB) {
+    if ([Math]::Max($RxMB,$TxMB) -lt 0.1) {
+        return ('↓ {0:N1}  ↑ {1:N1} КБ/с' -f ($RxMB*1024),($TxMB*1024))
+    }
+    return ('↓ {0:N2}  ↑ {1:N2} МБ/с' -f $RxMB,$TxMB)
+}
 function Show-FlowMonitor {
     param([System.Windows.Forms.Form]$Owner, [switch]$Test)
     Add-Type -AssemblyName System.Windows.Forms.DataVisualization
@@ -47,7 +53,7 @@ namespace Flow {
         $native = New-Object Flow.NativeMetrics
     } catch { $native = $null }
     $win = New-Object Windows.Forms.Form
-    $win.Text = 'FLOW. / Мониторинг 0.3.1'
+    $win.Text = 'FLOW. / Мониторинг 0.3.2'
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1140,790)
     $win.MinimumSize = New-Object Drawing.Size(900,640)
@@ -127,7 +133,7 @@ namespace Flow {
     $ramCard = New-MonitorCard 'ОПЕРАТИВНАЯ ПАМЯТЬ · %' 1 1 $true
     $gpuCard = New-MonitorCard 'GPU · самый загруженный движок, %' 0 2 $true
     $diskCard = New-MonitorCard 'ДИСКИ · чтение + запись, МБ/с' 1 2 $false
-    $netCard = New-MonitorCard 'СЕТЬ · самый активный интерфейс, МБ/с' 0 3 $false
+    $netCard = New-MonitorCard 'СЕТЬ · самый активный интерфейс, график МБ/с' 0 3 $false
     $details = New-Object Windows.Forms.TextBox
     $details.Dock = 'Fill'
     $details.Multiline = $true
@@ -257,7 +263,7 @@ namespace Flow {
         Add-MonitorSample $diskCard $r.Disk
         if ($r.NetName -ne $state.LastNet) { $netCard.Samples.Clear(); $state.LastNet=$r.NetName }
         $netVal = if ($null -eq $r.Rx -or $null -eq $r.Tx) { $null } else { $r.Rx+$r.Tx }
-        $netCard.Value.Text = if ($null -eq $netVal) { 'н/д' } else { '↓ {0:N2}  ↑ {1:N2} МБ/с' -f $r.Rx,$r.Tx }
+        $netCard.Value.Text = if ($null -eq $netVal) { 'н/д' } else { Format-FlowNetworkRates $r.Rx $r.Tx }
         Add-MonitorSample $netCard $netVal
         if ($r.Extended) {
             $state.LastGpu=$r.Gpu
@@ -314,7 +320,12 @@ namespace Flow {
         } catch {
             $state.Failure=$_.Exception.Message
             $foot.Text="Ошибка измерения: $($state.Failure)"
-            if ($Test) { $win.Close() }
+            if ($Test) {
+                $low=Format-FlowNetworkRates 0.0008 0.0015
+                $high=Format-FlowNetworkRates 12.5 3.25
+                if ($low -notmatch 'КБ/с' -or $high -notmatch 'МБ/с') {throw 'Network rate units failed.'}
+                $win.Close()
+            }
             else {
                 if ($state.Pipe) { $state.Pipe.Dispose() }
                 $state.Pipe=$null; $state.Pending=$null
