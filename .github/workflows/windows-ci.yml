@@ -18,38 +18,31 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $tokens = $null
-          $errors = $null
-          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/FLOW.ps1'), [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'PowerShell syntax errors' }
-          $monitorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Monitor.ps1'), [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'Monitor syntax errors' }
-          $eventAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Events.ps1'), [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'Event module syntax errors' }
-          $processAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Processes.ps1'), [ref]$tokens, [ref]$errors)
-          if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'Process module syntax errors' }
+          foreach ($file in Get-ChildItem windows -Filter '*.ps1' -File) {
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw "Syntax errors: $($file.Name)" }
+          }
           & .\windows\FLOW.ps1 -Check
       - name: Check prohibited system-changing commands
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $tokens = $null
-          $errors = $null
-          $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/FLOW.ps1'), [ref]$tokens, [ref]$errors)
-          $denied = @('Remove-Item','Move-Item','Set-ItemProperty','New-ItemProperty','Set-Service','Start-Service','Stop-Service','Restart-Service','Set-NetAdapter','Set-NetIPInterface','Set-ExecutionPolicy','Invoke-Expression','Register-ScheduledTask','Invoke-WebRequest','Invoke-RestMethod','Stop-Process','taskkill','sc.exe')
-          $bad = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
-          $monitorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Monitor.ps1'), [ref]$tokens, [ref]$errors)
-          $bad += @($monitorAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
-          $eventAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Events.ps1'), [ref]$tokens, [ref]$errors)
-          $bad += @($eventAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
-          $processAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Processes.ps1'), [ref]$tokens, [ref]$errors)
-          $bad += @($processAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
-          if ($bad.Count) { throw ('Forbidden commands: ' + ($bad.Extent.Text -join '; ')) }
+          $denied = @('Remove-Item','Move-Item','Set-ItemProperty','New-ItemProperty','Set-Service','Start-Service','Stop-Service','Restart-Service','Set-NetAdapter','Set-NetIPInterface','Set-ExecutionPolicy','Invoke-Expression','Register-ScheduledTask','Invoke-WebRequest','Invoke-RestMethod','Stop-Process','taskkill','sc.exe','Clear-EventLog','Reset-StorageReliabilityCounter','Reset-PhysicalDisk')
+          foreach ($file in Get-ChildItem windows -Filter '*.ps1' -File) {
+            $tokens = $null
+            $errors = $null
+            $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count) { throw "Syntax errors: $($file.Name)" }
+            $bad = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
+            if ($bad.Count) { throw ('Forbidden commands: ' + $file.Name + ': ' + ($bad.Extent.Text -join '; ')) }
+          }
           $launcher = Get-Content windows/START.cmd -Raw
           if ($launcher -notmatch '(?i)-ExecutionPolicy\s+Bypass') { throw 'Launcher must use process-scoped Bypass.' }
           if ($launcher -match '(?i)Set-ExecutionPolicy|\brunas\b|\bschtasks\b|ExecutionPolicy\s+(Unrestricted|RemoteSigned|AllSigned)') { throw 'Unsafe or persistent launcher policy change.' }
           Write-Host 'Command denylist and launcher checks passed.'
-      - name: Exercise real WinForms window and eleven diagnostics
+      - name: Exercise real WinForms window and twelve diagnostics
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
