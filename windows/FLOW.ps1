@@ -41,20 +41,29 @@ function Test-IsRootPath([string]$Path) {
     } catch { return $false }
 }
 function Get-FolderFiles {
-    if (-not (Test-Path -LiteralPath $script:scanPath -PathType Container)) {
-        throw 'Папка недоступна. Выберите существующую локальную папку.'
+    $full=[IO.Path]::GetFullPath($script:scanPath)
+    if ($script:scanPath -notmatch '^[A-Za-z]:\\' -or $full.Substring(2).Contains(':')) {throw 'Только локальные папки фиксированных дисков.'}
+    if ((New-Object IO.DriveInfo([IO.Path]::GetPathRoot($full))).DriveType -ne 'Fixed') {throw 'Только фиксированные диски.'}
+    $root=[IO.Path]::GetPathRoot($full)
+    $current=$root
+    $parts=@($full.Substring($root.Length).Split('\') | Where-Object {$_})
+    foreach ($part in @('')+$parts) {
+        if ($part) {$current=Join-Path $current $part}
+        $entry=Get-Item -LiteralPath $current -Force -ErrorAction Stop
+        if (-not $entry.PSIsContainer -or (([int]$entry.Attributes -band 0x441400) -ne 0)) {throw 'Ссылочные и облачные папки исключены.'}
     }
-    # Read-only, non-recursive and bounded. Skip Windows system files/attributes.
+    # Read-only, non-recursive and bounded. Skip system and offline files.
     $all = @(Get-ChildItem -LiteralPath $script:scanPath -File -Force -ErrorAction Stop | Select-Object -First 2001)
     $script:folderLimitReached = ($all.Count -gt 2000)
     if ($script:folderLimitReached) { $all = @($all | Select-Object -First 2000) }
     $script:folderSkippedSystem = @($all | Where-Object {
         (($_.Attributes -band [IO.FileAttributes]::System) -ne 0) -or
-        ($_.Name -match '^(?i:pagefile|swapfile|hiberfil)\.sys$|^(?i:DumpStack).*\.log(?:\.tmp)?$')
+        ($_.Name -match '^(?i:pagefile|swapfile|hiberfil)\.sys$|^(?i:DumpStack).*\.log(?:\.tmp)?$|^\.GamingRoot$')
     })
+    $script:folderSkippedLinks=@($all | Where-Object {([int]$_.Attributes -band 0x441400) -ne 0})
     $files = @($all | Where-Object {
-        (($_.Attributes -band [IO.FileAttributes]::System) -eq 0) -and
-        ($_.Name -notmatch '^(?i:pagefile|swapfile|hiberfil)\.sys$|^(?i:DumpStack).*\.log(?:\.tmp)?$')
+        (([int]$_.Attributes -band 0x441404) -eq 0) -and
+        ($_.Name -notmatch '^(?i:pagefile|swapfile|hiberfil)\.sys$|^(?i:DumpStack).*\.log(?:\.tmp)?$|^\.GamingRoot$')
     })
     return @($files)
 }
@@ -66,6 +75,9 @@ function Get-FolderScanNotes {
     if ($script:folderSkippedSystem.Count -gt 0) {
         $names = @($script:folderSkippedSystem | Select-Object -ExpandProperty Name)
         [void]$notes.Add("Пропущено системных/служебных файлов: $($names.Count) ($($names -join ', ')).")
+    }
+    if ($script:folderSkippedLinks.Count -gt 0) {
+        [void]$notes.Add("Пропущено ссылочных/облачных файлов: $($script:folderSkippedLinks.Count).")
     }
     if ($script:folderLimitReached) {
         [void]$notes.Add('Ограничение: просмотрены первые 2000 файлов; результат неполный.')
@@ -297,13 +309,21 @@ function Read-Duplicates {
     if ($sameSize.Count -eq 0) { 'Кандидатов с одинаковым размером нет. Дубликаты не найдены.'; return }
     $candidates = @($sameSize | ForEach-Object { $_.Group })
     $tooLarge = @($candidates | Where-Object { $_.Length -gt 536870912 })
-    $candidates = @($candidates | Where-Object { $_.Length -le 536870912 } | Select-Object -First 500)
+    $eligible=@($candidates | Where-Object { $_.Length -le 536870912 })
+    $candidates = @($eligible | Select-Object -First 500)
+    if ($eligible.Count -gt 500) {'ВНИМАНИЕ: ограничение 500 кандидатов, выборка неполная.'}
     "Файлов-кандидатов для хеширования: $($candidates.Count)"
     if ($tooLarge.Count -gt 0) { "Пропущено файлов больше 512 МБ: $($tooLarge.Count)" }
     $hashes = @{}
     $failed = 0
+    $totalRead=0L
+    $clock=[Diagnostics.Stopwatch]::StartNew()
     foreach ($file in $candidates) {
         try {
+            if ($clock.Elapsed.TotalSeconds -ge 180 -or $totalRead+$file.Length -gt 4GB) {'ВНИМАНИЕ: лимит времени или чтения, выборка неполная.';break}
+            $fresh=Get-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            if (([int]$fresh.Attributes -band 0x441404) -ne 0 -or $fresh.Length -ne $file.Length) {$failed++;continue}
+            $totalRead+=$fresh.Length
             $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
             if (-not $hashes.ContainsKey($hash)) { $hashes[$hash] = New-Object System.Collections.ArrayList }
             [void]$hashes[$hash].Add($file)
@@ -321,7 +341,8 @@ function Read-Duplicates {
         foreach ($item in $items) { "  $($item.Name)" }
     }
     "Групп дубликатов: $($dupes.Count) | ошибок чтения: $failed"
-    'Это только отчёт. Удаление и перемещение не выполняются.'
+    'Это только отчёт. Жёсткие ссылки и изменения после чтения не проверяются этим старым сценарием. Для расширенной проверки используй «Файлы / Дубликаты».'
+    'Удаление и перемещение не выполняются.'
 }
 function Read-SortPlan {
     $files = @(Get-FolderFiles)
