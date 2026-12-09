@@ -59,7 +59,7 @@ namespace Flow {
         $native = New-Object Flow.NativeMetrics
     } catch { $native = $null }
     $win = New-Object Windows.Forms.Form
-    $win.Text = 'FLOW. / Мониторинг 0.3.3'
+    $win.Text = "FLOW. / Мониторинг $script:FlowVersion"
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1140,790)
     $win.MinimumSize = New-Object Drawing.Size(900,640)
@@ -132,7 +132,7 @@ namespace Flow {
         [void]$chart.Series.Add($series)
         $p.Controls.Add($chart,0,2)
         $layout.Controls.Add($p,$col,$row)
-        return @{ Value=$value; Chart=$chart; Series=$series; Samples=(New-Object 'System.Collections.Generic.List[object]') }
+        return @{ Label=$label; Value=$value; Chart=$chart; Series=$series; Samples=(New-Object 'System.Collections.Generic.List[object]') }
     }
 
     $cpuCard = New-MonitorCard 'ПРОЦЕССОР · %' 0 1 $true
@@ -156,7 +156,7 @@ namespace Flow {
     $foot.Anchor = 'Left'
     $layout.Controls.Add($foot,0,4)
     $layout.SetColumnSpan($foot,2)
-    $state = @{ Pipe=$null; Pending=$null; ResetCpu=$true; Next=[DateTime]::UtcNow; Count=0; Paused=$false; Failure=$null; LastNet=''; LastGpu=$null; Deadline=[DateTime]::UtcNow.AddSeconds(90); FirstValid=$false; NativeSeen=$false }
+    $state = @{ Pipe=$null; Pending=$null; ResetCpu=$true; Next=[DateTime]::UtcNow; Count=0; Paused=$false; Failure=$null; LastNet=''; LastGpu=$null; LastGpuSource=''; Deadline=[DateTime]::UtcNow.AddSeconds(90); FirstValid=$false; NativeSeen=$false }
     # Worker runs outside the UI thread. Each query is bounded and failure is represented as null.
     $worker = {
         param([bool]$extended,$native,[bool]$resetCpu)
@@ -299,18 +299,22 @@ namespace Flow {
         if ($r.Extended) {
             $nvRows=@()
             if ($r.NvidiaCsv) { try { $nvRows=@(Convert-FlowNvidiaCsv $r.NvidiaCsv) } catch {} }
+            $gpuSource=if ($null -ne $r.Gpu) {'WDDM'} else {'н/д'}
+            $vramSource=if ($null -ne $r.Vram) {'WDDM'} else {'н/д'}
             if ($null -eq $r.Gpu -and $nvRows.Count -gt 0) {
                 $nvUtil=@($nvRows | Where-Object {$null -ne $_.Utilization} | ForEach-Object {[double]$_.Utilization})
-                if ($nvUtil.Count -gt 0) {$r.Gpu=[Math]::Min(100,[Math]::Max(0,[double](($nvUtil | Measure-Object -Maximum).Maximum)))}
+                if ($nvUtil.Count -gt 0) {$r.Gpu=[Math]::Min(100,[Math]::Max(0,[double](($nvUtil | Measure-Object -Maximum).Maximum)));$gpuSource='NVIDIA'}
             }
             if ($null -eq $r.Vram -and $nvRows.Count -gt 0) {
                 $nvMem=@($nvRows | Where-Object {$null -ne $_.MemoryUsed} | ForEach-Object {[double]$_.MemoryUsed})
-                if ($nvMem.Count -gt 0) {$r.Vram=(($nvMem | Measure-Object -Sum).Sum)*1MB}
+                if ($nvMem.Count -gt 0) {$r.Vram=(($nvMem | Measure-Object -Sum).Sum)*1MB;$vramSource='NVIDIA'}
             }
+            if ($gpuSource -ne $state.LastGpuSource) {$gpuCard.Samples.Clear();$state.LastGpuSource=$gpuSource}
+            $gpuCard.Label.Text=switch ($gpuSource) {'WDDM' {'GPU · самый загруженный движок, %'} 'NVIDIA' {'GPU · NVIDIA, макс. загрузка, %'} default {'GPU · источник недоступен'}}
             $state.LastGpu=$r.Gpu
             $gpuCard.Value.Text = if ($null -eq $r.Gpu) { 'н/д' } else { '{0:N0} %' -f $r.Gpu }
             Add-MonitorSample $gpuCard $r.Gpu
-            $gpuMem = if ($null -eq $r.Vram) { 'н/д' } else { '{0:N0} МБ (доступная оценка)' -f ($r.Vram/1MB) }
+            $gpuMem = if ($null -eq $r.Vram) { 'н/д' } else { '{0:N0} МБ ({1})' -f ($r.Vram/1MB),$vramSource }
             $gpuTempValue=$null
             if ($nvRows.Count -gt 0) {
                 $temps=@($nvRows | Where-Object {$null -ne $_.Temperature} | ForEach-Object {[double]$_.Temperature})
