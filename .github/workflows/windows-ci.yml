@@ -29,7 +29,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          $denied = @('Remove-Item','Move-Item','Set-ItemProperty','New-ItemProperty','Set-Service','Start-Service','Stop-Service','Restart-Service','Set-NetAdapter','Set-NetIPInterface','Set-ExecutionPolicy','Invoke-Expression','Register-ScheduledTask','Invoke-WebRequest','Invoke-RestMethod','Stop-Process','taskkill','sc.exe','Clear-EventLog','Reset-StorageReliabilityCounter','Reset-PhysicalDisk')
+          $denied = @('Remove-Item','Move-Item','Set-ItemProperty','New-ItemProperty','Set-Service','Start-Service','Stop-Service','Restart-Service','Set-NetAdapter','Set-NetIPInterface','Set-ExecutionPolicy','Invoke-Expression','Register-ScheduledTask','Invoke-WebRequest','Invoke-RestMethod','Stop-Process','taskkill','sc.exe','Clear-EventLog','Reset-StorageReliabilityCounter','Reset-PhysicalDisk','Set-MpPreference','Add-MpPreference','Remove-MpPreference','Start-MpScan','Remove-MpThreat','Disable-ScheduledTask','Unregister-ScheduledTask')
           foreach ($file in Get-ChildItem windows -Filter '*.ps1' -File) {
             $tokens = $null
             $errors = $null
@@ -42,7 +42,7 @@ jobs:
           if ($launcher -notmatch '(?i)-ExecutionPolicy\s+Bypass') { throw 'Launcher must use process-scoped Bypass.' }
           if ($launcher -match '(?i)Set-ExecutionPolicy|\brunas\b|\bschtasks\b|ExecutionPolicy\s+(Unrestricted|RemoteSigned|AllSigned)') { throw 'Unsafe or persistent launcher policy change.' }
           Write-Host 'Command denylist and launcher checks passed.'
-      - name: Exercise real WinForms window and twelve diagnostics
+      - name: Exercise real WinForms window and fourteen diagnostics
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
