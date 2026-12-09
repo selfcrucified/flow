@@ -871,7 +871,7 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'Одинаковое содержимое' -or $output.Text -notmatch 'example-copy\.txt') { throw 'SHA-256 duplicate detection failed.' }
                     if ($output.Text -notmatch 'Одинаково округляются, но различаются по числу байт' -or $output.Text -notmatch 'near-a\.bin' -or $output.Text -notmatch 'near-b\.bin') { throw 'Exact-size duplicate explanation failed.' }
                     if ($output.Text -notmatch 'Память по приложениям' -or $output.Text -notmatch 'DNS example\.com') { throw 'New diagnostic steps are missing.' }
-                    if ($output.Text -notmatch 'FLOW\. / Windows 0\.6\.2-preview' -or $output.Text -notmatch 'Последняя загрузка Windows') { throw 'Report version or boot-time label missing.' }
+                    if ($output.Text -notmatch ([regex]::Escape("FLOW. / Windows $script:FlowVersion / ")) -or $output.Text -notmatch 'Последняя загрузка Windows') { throw 'Report version or boot-time label missing.' }
                     if ($output.Text -notmatch 'Загрузка CPU \(оценка WMI\)' -or $output.Text -notmatch 'WinDivert:' -or $output.Text -notmatch 'Итоговая метрика') { throw 'CPU, WinDivert or effective-route diagnostics are missing.' }
                     if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch '\d{2}\.\d{2}\.\d{4}') { throw 'System-file filtering or date formatting failed.' }
                     if ($output.Text -notmatch 'События Windows за последние 7 дней' -or $output.Text -notmatch 'Записей в выборке:') { throw 'Event report missing.' }
