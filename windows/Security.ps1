@@ -1,9 +1,9 @@
 ﻿# FLOW security triage. Read-only; no uploads, remediation or code execution.
 function Get-FlowAuditSignals([string]$Name,[string]$Path,[string]$Command,$Cpu=$null,$Gpu=$null) {
-    $leaf=[IO.Path]::GetFileNameWithoutExtension($Name)
+    $leaf=($Name -replace '^.*[\\/]','') -replace '\.[^.]+$',''
     if ($leaf -match '^(xmrig(?:-cuda)?|xmr-stak|lolminer|gminer|nbminer|t-rex|srbminer(?:-multi)?|phoenixminer|teamredminer|nanominer|nicehashminer)$') { 'Имя известного майнингового ПО (может быть установлено намеренно)' }
     if ($Command -match '(?i)stratum(?:\+tcp|\+ssl|\+tls)?://|(?:^|\s)--(?:donate-level|coin|algo)\s+.*(?:randomx|rx/0|kawpow|ethash)') { 'Аргументы похожи на конфигурацию майнинга' }
-    if ($Path -match '(?i)\\(?:Temp|Downloads|INetCache)\\') { 'Исполняемый файл расположен в временной папке или загрузках' }
+    if ($Path -match '(?i)\\(?:Temp|Downloads|INetCache)\\' -or $Command -match '(?i)\\(?:Temp|Downloads|INetCache)\\[^"\r\n]*\.(?:exe|dll|ps1|vbs|js)(?:["\s]|$)') { 'Исполняемый файл расположен в временной папке или загрузках' }
     if ($Path -and $leaf -match '^(svchost|lsass|services|winlogon|csrss|smss|wininit)$') {
         $expected=Join-Path $env:SystemRoot 'System32'
         if (-not $Path.StartsWith($expected+'\',[StringComparison]::OrdinalIgnoreCase)) { 'Имя системного процесса вне ожидаемого System32' }
@@ -57,17 +57,17 @@ function Read-FlowSuspiciousProcesses {
         $id=[int]$p.ProcessId
         if ($id -eq 0) { continue }
         if (-not $p.ExecutablePath -or -not $p.CommandLine) { $missing++ }
-        $v=$null; $g=$null
+        $v=$null; $g=$null; $sameProcess=$false
         try {
             if ($p.CreationDate) {
                 $key="$($id):$(([datetime]$p.CreationDate).ToUniversalTime().Ticks)"
                 # WMI timestamp precision can differ from Process.StartTime. Match only a unique
                 # sample with the same PID and creation time within 2 ms.
-                $matches=@($b.Keys | Where-Object { $_ -like "$($id):*" -and [Math]::Abs([long]($_.Split(':')[1])-([datetime]$p.CreationDate).ToUniversalTime().Ticks) -le 20000 })
-                if ($matches.Count -eq 1 -and $cpu.ContainsKey($matches[0])) { $v=$cpu[$matches[0]] }
+                $identityMatches=@($b.Keys | Where-Object { $_ -like "$($id):*" -and [Math]::Abs([long]($_.Split(':')[1])-([datetime]$p.CreationDate).ToUniversalTime().Ticks) -le 20000 })
+                if ($identityMatches.Count -eq 1) { $sameProcess=$true; if ($cpu.ContainsKey($identityMatches[0])) { $v=$cpu[$identityMatches[0]] } }
             }
         } catch {}
-        if ($gpu.ContainsKey($id)) { $g=$gpu[$id] }
+        if ($sameProcess -and $gpu.ContainsKey($id)) { $g=$gpu[$id] }
         $signals=@(Get-FlowAuditSignals $p.Name $p.ExecutablePath $p.CommandLine $v $g)
         if ($signals.Count -gt 0) {
             $specific=@($signals | Where-Object { $_ -match 'майнинг|системного процесса' }).Count
@@ -143,8 +143,9 @@ function Read-FlowStartupAudit {
             "  $($t.TaskPath)$($t.TaskName) | $($t.State)"
             foreach ($action in @($t.Actions)) {
                 $exe=[string]$action.Execute
-                if ($exe) { "    Исполняемый файл: $([IO.Path]::GetFileName($exe))" }
-                foreach ($r in @(Get-FlowAuditSignals ([IO.Path]::GetFileName($exe)) $exe ([string]$action.Arguments))) { "    - $r" }
+                $exeLeaf=($exe.Trim('"') -replace '^.*[\\/]','')
+                if ($exe) { "    Исполняемый файл: $exeLeaf" }
+                foreach ($r in @(Get-FlowAuditSignals $exeLeaf $exe ([string]$action.Arguments))) { "    - $r" }
             }
         }
     } catch { '  Сведения о задачах недоступны.' }
