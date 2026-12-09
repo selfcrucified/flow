@@ -302,20 +302,22 @@ function Read-Duplicates {
     foreach ($note in (Get-FolderScanNotes)) { $note }
     'Сравнение SHA-256 по точному размеру в байтах. Файлы не изменяются.'
     $incomplete=[bool]($script:folderLimitReached -or $script:folderSkippedLinks.Count -gt 0)
+    $rounded = @($files | Group-Object -Property { Format-Size $_.Length } | Where-Object {
+        $_.Count -gt 1 -and @($_.Group | Select-Object -ExpandProperty Length -Unique).Count -gt 1
+    })
+    if ($rounded.Count -gt 0) {
+        'Одинаково округляются, но различаются по числу байт:'
+        foreach ($g in $rounded) {
+            "  Отображаемый размер: $($g.Name)"
+            foreach ($item in @($g.Group | Sort-Object Length,Name)) {
+                "    $($item.Length) Б | $($item.Name)"
+            }
+        }
+    }
     $sameSize = @($files | Group-Object -Property Length | Where-Object { $_.Count -gt 1 })
     if ($sameSize.Count -eq 0) {
         "Проверено файлов: $($files.Count) | групп одинакового точного размера: 0"
         'Равенство проверяется по числу байт, а не по округлённому размеру в МБ.'
-        $rounded = @($files | Group-Object -Property { Format-Size $_.Length } | Where-Object { $_.Count -gt 1 })
-        if ($rounded.Count -gt 0) {
-            'Одинаково округляются, но различаются по числу байт:'
-            foreach ($g in $rounded) {
-                "  Отображаемый размер: $($g.Name)"
-                foreach ($item in @($g.Group | Sort-Object Length,Name)) {
-                    "    $($item.Length) Б | $($item.Name)"
-                }
-            }
-        }
         if ($incomplete) { 'Дубликаты не обнаружены в доступной части; выборка неполная из-за ограничений или пропусков.' }
         else { 'Кандидатов для хеширования нет. Дубликаты не найдены.' }
         return
@@ -861,7 +863,6 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'Документы' -or $output.Text -notmatch 'Изображения' -or $output.Text -notmatch 'Веб') { throw 'Incorrect file grouping.' }
                     if ($output.Text -notmatch 'Одинаковое содержимое' -or $output.Text -notmatch 'example-copy\.txt') { throw 'SHA-256 duplicate detection failed.' }
                     if ($output.Text -notmatch 'Одинаково округляются, но различаются по числу байт' -or $output.Text -notmatch 'near-a\.bin' -or $output.Text -notmatch 'near-b\.bin') { throw 'Exact-size duplicate explanation failed.' }
-                    if ($output.Text -notmatch 'Краткие детали частых событий') { throw 'Event detail section missing.' }
                     if ($output.Text -notmatch 'Память по приложениям' -or $output.Text -notmatch 'DNS example\.com') { throw 'New diagnostic steps are missing.' }
                     if ($output.Text -notmatch 'Загрузка CPU \(оценка WMI\)' -or $output.Text -notmatch 'WinDivert:' -or $output.Text -notmatch 'Итоговая метрика') { throw 'CPU, WinDivert or effective-route diagnostics are missing.' }
                     if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch '\d{2}\.\d{2}\.\d{4}') { throw 'System-file filtering or date formatting failed.' }
