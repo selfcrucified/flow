@@ -11,7 +11,7 @@ permissions:
 jobs:
   windows-test:
     runs-on: windows-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - name: Parse Windows PowerShell script
@@ -22,6 +22,8 @@ jobs:
           $errors = $null
           $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/FLOW.ps1'), [ref]$tokens, [ref]$errors)
           if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'PowerShell syntax errors' }
+          $monitorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Monitor.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'Monitor syntax errors' }
           & .\windows\FLOW.ps1 -Check
       - name: Check prohibited system-changing commands
         shell: powershell
@@ -32,6 +34,8 @@ jobs:
           $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/FLOW.ps1'), [ref]$tokens, [ref]$errors)
           $denied = @('Remove-Item','Move-Item','Set-ItemProperty','New-ItemProperty','Set-Service','Start-Service','Stop-Service','Restart-Service','Set-NetAdapter','Set-NetIPInterface','Set-ExecutionPolicy','Invoke-Expression','Register-ScheduledTask','Invoke-WebRequest','Invoke-RestMethod','Stop-Process','taskkill','sc.exe')
           $bad = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
+          $monitorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Monitor.ps1'), [ref]$tokens, [ref]$errors)
+          $bad += @($monitorAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
           if ($bad.Count) { throw ('Forbidden commands: ' + ($bad.Extent.Text -join '; ')) }
           $launcher = Get-Content windows/START.cmd -Raw
           if ($launcher -notmatch '(?i)-ExecutionPolicy\s+Bypass') { throw 'Launcher must use process-scoped Bypass.' }
@@ -43,3 +47,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -SmokeTest
           if ($LASTEXITCODE -ne 0) { throw "Smoke test failed: $LASTEXITCODE" }
+      - name: Exercise live monitor window and asynchronous chart updates
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -MonitorSmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Monitor smoke test failed: $LASTEXITCODE" }
