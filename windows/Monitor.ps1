@@ -3,8 +3,51 @@
 function Show-FlowMonitor {
     param([System.Windows.Forms.Form]$Owner, [switch]$Test)
     Add-Type -AssemblyName System.Windows.Forms.DataVisualization
+    # Prefer documented, non-privileged Win32 calls for fast CPU/RAM sampling.
+    # If the local compiler or API is unavailable, keep the existing CIM fallback.
+    $native = $null
+    try {
+        if (-not ('Flow.NativeMetrics' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+namespace Flow {
+    public sealed class NativeMetrics {
+        [DllImport("kernel32.dll", SetLastError=true)]
+        private static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Memory {
+            public uint Length, Load;
+            public ulong Total, Available, TotalPage, AvailablePage, TotalVirtual, AvailableVirtual, AvailableExtended;
+        }
+        [DllImport("kernel32.dll", SetLastError=true)]
+        private static extern bool GlobalMemoryStatusEx(ref Memory status);
+        private ulong i0, k0, u0;
+        private bool ready;
+        public double Cpu(bool reset) {
+            ulong i,k,u;
+            if (!GetSystemTimes(out i,out k,out u)) { ready=false; return double.NaN; }
+            if (reset || !ready || i<i0 || k<k0 || u<u0) {
+                i0=i; k0=k; u0=u; ready=true; return double.NaN;
+            }
+            double total=(double)(k-k0)+(double)(u-u0);
+            double busy=total-(double)(i-i0);
+            i0=i; k0=k; u0=u;
+            return total>0 ? Math.Max(0,Math.Min(100,100*busy/total)) : double.NaN;
+        }
+        public Memory ReadMemory() {
+            Memory m=new Memory(); m.Length=(uint)Marshal.SizeOf(typeof(Memory));
+            if (!GlobalMemoryStatusEx(ref m)) throw new InvalidOperationException("Memory metrics unavailable");
+            return m;
+        }
+    }
+}
+'@ -ErrorAction Stop
+        }
+        $native = New-Object Flow.NativeMetrics
+    } catch { $native = $null }
     $win = New-Object Windows.Forms.Form
-    $win.Text = 'FLOW. / Мониторинг 0.3.0'
+    $win.Text = 'FLOW. / Мониторинг 0.3.1'
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1140,790)
     $win.MinimumSize = New-Object Drawing.Size(900,640)
@@ -101,22 +144,35 @@ function Show-FlowMonitor {
     $foot.Anchor = 'Left'
     $layout.Controls.Add($foot,0,4)
     $layout.SetColumnSpan($foot,2)
-    $state = @{ Pipe=$null; Pending=$null; Next=[DateTime]::UtcNow; Count=0; Paused=$false; Failure=$null; LastNet=''; LastGpu=$null; Deadline=[DateTime]::UtcNow.AddSeconds(90); FirstValid=$false }
+    $state = @{ Pipe=$null; Pending=$null; ResetCpu=$true; Next=[DateTime]::UtcNow; Count=0; Paused=$false; Failure=$null; LastNet=''; LastGpu=$null; Deadline=[DateTime]::UtcNow.AddSeconds(90); FirstValid=$false; NativeSeen=$false }
     # Worker runs outside the UI thread. Each query is bounded and failure is represented as null.
     $worker = {
-        param([bool]$extended)
+        param([bool]$extended,$native,[bool]$resetCpu)
         $ErrorActionPreference = 'Stop'
-        $r = [ordered]@{ Cpu=$null; Ram=$null; Used=$null; Total=$null; Disk=$null; Rx=$null; Tx=$null; NetName=$null; Gpu=$null; Vram=$null; Thermal=$null; Extended=$extended; Details=$null }
-        try {
+        $r = [ordered]@{ Cpu=$null; Ram=$null; Used=$null; Total=$null; Disk=$null; Rx=$null; Tx=$null; NetName=$null; Gpu=$null; Vram=$null; Thermal=$null; Extended=$extended; Details=$null; CpuSource='CIM'; RamSource='CIM' }
+        if ($native) {
+            try {
+                $value = $native.Cpu($resetCpu)
+                if (-not [double]::IsNaN($value)) { $r.Cpu=$value; $r.CpuSource='Win32' }
+            } catch {}
+            try {
+                $m = $native.ReadMemory()
+                if ($m.Total -gt 0) {
+                    $r.Total=[double]$m.Total; $r.Used=[double]$m.Total-[double]$m.Available
+                    $r.Ram=[Math]::Min(100,[Math]::Max(0,100*$r.Used/$r.Total)); $r.RamSource='Win32'
+                }
+            } catch {}
+        }
+        if ($null -eq $r.Cpu) { try {
             $p = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -OperationTimeoutSec 3
             if ($null -ne $p.PercentProcessorTime) { $r.Cpu = [Math]::Min(100,[Math]::Max(0,[double]$p.PercentProcessorTime)) }
-        } catch {}
-        try {
+        } catch {} }
+        if ($null -eq $r.Ram) { try {
             $os = Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 3
             $total = [double]$os.TotalVisibleMemorySize * 1024
             $used = $total - ([double]$os.FreePhysicalMemory * 1024)
             if ($total -gt 0) { $r.Total=$total; $r.Used=$used; $r.Ram=[Math]::Min(100,[Math]::Max(0,100*$used/$total)) }
-        } catch {}
+        } catch {} }
         try {
             $disk = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -OperationTimeoutSec 3
             if ($null -ne $disk.DiskBytesPersec) { $r.Disk=[double]$disk.DiskBytesPersec/1MB }
@@ -211,16 +267,21 @@ function Show-FlowMonitor {
             $thermal = if ($null -eq $r.Thermal) { 'н/д' } else { '{0:N1} °C (макс. зона ACPI, не CPU/GPU)' -f $r.Thermal }
             $details.Text = "VRAM: $gpuMem$NL" + "Температура ACPI: $thermal$NL" + "Температура CPU/GPU: н/д (нет надёжного источника)$NL$NL" + $r.Details
         }
+        if ($r.CpuSource -eq 'Win32' -and $r.RamSource -eq 'Win32') { $state.NativeSeen=$true }
         $state.Count++
         if ($null -ne $r.Cpu -and $null -ne $r.Ram) { $state.FirstValid=$true }
         $iface = if ($r.NetName) { $r.NetName } else { 'н/д' }
-        $foot.Text = "Только чтение | $(Get-Date -Format 'HH:mm:ss') | сеть: $iface"
+        $foot.Text = "$(Get-Date -Format 'HH:mm:ss') | CPU/RAM: $($r.CpuSource)/$($r.RamSource) | сеть: $iface"
     }
+    $runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+    $runspace.ThreadOptions = 'ReuseThread'
+    $runspace.Open()
     $tick = New-Object Windows.Forms.Timer
     $tick.Interval = 250
     $pause.Add_Click({
         $state.Paused = -not $state.Paused
         $pause.Text = if ($state.Paused) { 'Продолжить' } else { 'Пауза' }
+        $state.ResetCpu = $true
         if ($state.Paused) { $foot.Text='Пауза · новые измерения не запускаются' }
     })
     $tick.Add_Tick({
@@ -245,7 +306,9 @@ function Show-FlowMonitor {
             if ($Test -and [DateTime]::UtcNow -gt $state.Deadline) { throw 'Monitor test timed out.' }
             if (-not $state.Paused -and -not $state.Pending -and [DateTime]::UtcNow -ge $state.Next) {
                 $state.Pipe=[PowerShell]::Create()
-                [void]$state.Pipe.AddScript($worker.ToString()).AddArgument(($state.Count % 3 -eq 0))
+                $state.Pipe.Runspace = $runspace
+                [void]$state.Pipe.AddScript($worker.ToString()).AddArgument(($state.Count % 3 -eq 0)).AddArgument($native).AddArgument([bool]$state.ResetCpu)
+                $state.ResetCpu=$false
                 $state.Pending=$state.Pipe.BeginInvoke()
             }
         } catch {
@@ -266,7 +329,8 @@ function Show-FlowMonitor {
         if ($Test) {
             if ($state.Failure) { throw $state.Failure }
             if ($state.Count -lt 2) { throw 'Monitor did not collect two samples.' }
-            Write-Output 'FLOW monitor smoke passed: worker, two samples, charts, modal close.'
+            if ($native -and -not $state.NativeSeen) { throw 'Native CPU/RAM did not provide a valid paired sample.' }
+            Write-Output "FLOW monitor smoke passed: worker, two samples, charts, modal close. Native sample: $($state.NativeSeen)."
         }
     } finally {
         $tick.Stop()
@@ -275,6 +339,7 @@ function Show-FlowMonitor {
             try { if ($state.Pending -and -not $state.Pending.IsCompleted) { $state.Pipe.Stop() } } catch {}
             $state.Pipe.Dispose()
         }
+        $runspace.Dispose()
         $win.Dispose()
     }
 }
