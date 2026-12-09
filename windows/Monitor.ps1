@@ -11,7 +11,8 @@ function Show-FlowMonitor {
     if ($Test) {
         $low=Format-FlowNetworkRates 0.0008 0.0015
         $high=Format-FlowNetworkRates 12.5 3.25
-        if ($low -notmatch 'КБ/с' -or $high -notmatch 'МБ/с') {throw 'Network rate units failed.'}
+        $gpuTest=@(Convert-FlowNvidiaCsv '0, NVIDIA Test GPU, 51, 1800, 9000, 16384, 1024, 0')
+        if ($low -notmatch 'КБ/с' -or $high -notmatch 'МБ/с' -or $gpuTest.Count -ne 1 -or $gpuTest[0].Temperature -ne 51) {throw 'Network units or NVIDIA temperature parser failed.'}
     }
     Add-Type -AssemblyName System.Windows.Forms.DataVisualization
     # Prefer documented, non-privileged Win32 calls for fast CPU/RAM sampling.
@@ -58,7 +59,7 @@ namespace Flow {
         $native = New-Object Flow.NativeMetrics
     } catch { $native = $null }
     $win = New-Object Windows.Forms.Form
-    $win.Text = 'FLOW. / Мониторинг 0.3.2'
+    $win.Text = 'FLOW. / Мониторинг 0.3.3'
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1140,790)
     $win.MinimumSize = New-Object Drawing.Size(900,640)
@@ -160,7 +161,7 @@ namespace Flow {
     $worker = {
         param([bool]$extended,$native,[bool]$resetCpu)
         $ErrorActionPreference = 'Stop'
-        $r = [ordered]@{ Cpu=$null; Ram=$null; Used=$null; Total=$null; Disk=$null; Rx=$null; Tx=$null; NetName=$null; Gpu=$null; Vram=$null; Thermal=$null; Extended=$extended; Details=$null; CpuSource='CIM'; RamSource='CIM' }
+        $r = [ordered]@{ Cpu=$null; Ram=$null; Used=$null; Total=$null; Disk=$null; Rx=$null; Tx=$null; NetName=$null; Gpu=$null; Vram=$null; Thermal=$null; NvidiaCsv=$null; Extended=$extended; Details=$null; CpuSource='CIM'; RamSource='CIM' }
         if ($native) {
             try {
                 $value = $native.Cpu($resetCpu)
@@ -212,6 +213,31 @@ namespace Flow {
                 $mem = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -OperationTimeoutSec 3)
                 if ($mem.Count -gt 0) { $r.Vram=[double](($mem | Measure-Object DedicatedUsage -Sum).Sum) }
             } catch {}
+            # Same installed NVIDIA utility as the hardware report; fixed arguments, no shell, short timeout.
+            $nvPaths=@((Join-Path ([Environment]::SystemDirectory) 'nvidia-smi.exe'))
+            if ($env:ProgramFiles) { $nvPaths += (Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVSMI\nvidia-smi.exe') }
+            $nvPath=$nvPaths | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
+            if ($nvPath) {
+                $nvProcess=$null
+                try {
+                    $nvInfo=New-Object Diagnostics.ProcessStartInfo
+                    $nvInfo.FileName=$nvPath
+                    $nvInfo.WorkingDirectory=[IO.Path]::GetDirectoryName($nvPath)
+                    $nvInfo.Arguments='--query-gpu=index,name,temperature.gpu,clocks.current.graphics,clocks.current.memory,memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits'
+                    $nvInfo.UseShellExecute=$false
+                    $nvInfo.CreateNoWindow=$true
+                    $nvInfo.RedirectStandardOutput=$true
+                    $nvInfo.RedirectStandardError=$true
+                    $nvProcess=[Diagnostics.Process]::Start($nvInfo)
+                    $nvOut=$nvProcess.StandardOutput.ReadToEndAsync()
+                    $nvErr=$nvProcess.StandardError.ReadToEndAsync()
+                    if ($nvProcess.WaitForExit(2000) -and $nvProcess.ExitCode -eq 0 -and $nvOut.Wait(500)) {
+                        $r.NvidiaCsv=[string]$nvOut.Result
+                    } elseif (-not $nvProcess.HasExited) {
+                        try { $nvProcess.Kill() } catch {}
+                    }
+                } catch {} finally { if ($nvProcess) {$nvProcess.Dispose()} }
+            }
             try {
                 $zones = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 3 |
                     Where-Object { $_.CurrentTemperature -gt 0 })
@@ -271,12 +297,30 @@ namespace Flow {
         $netCard.Value.Text = if ($null -eq $netVal) { 'н/д' } else { Format-FlowNetworkRates $r.Rx $r.Tx }
         Add-MonitorSample $netCard $netVal
         if ($r.Extended) {
+            $nvRows=@()
+            if ($r.NvidiaCsv) { try { $nvRows=@(Convert-FlowNvidiaCsv $r.NvidiaCsv) } catch {} }
+            if ($null -eq $r.Gpu -and $nvRows.Count -gt 0) {
+                $nvUtil=@($nvRows | Where-Object {$null -ne $_.Utilization} | ForEach-Object {[double]$_.Utilization})
+                if ($nvUtil.Count -gt 0) {$r.Gpu=[Math]::Min(100,[Math]::Max(0,[double](($nvUtil | Measure-Object -Maximum).Maximum)))}
+            }
+            if ($null -eq $r.Vram -and $nvRows.Count -gt 0) {
+                $nvMem=@($nvRows | Where-Object {$null -ne $_.MemoryUsed} | ForEach-Object {[double]$_.MemoryUsed})
+                if ($nvMem.Count -gt 0) {$r.Vram=(($nvMem | Measure-Object -Sum).Sum)*1MB}
+            }
             $state.LastGpu=$r.Gpu
             $gpuCard.Value.Text = if ($null -eq $r.Gpu) { 'н/д' } else { '{0:N0} %' -f $r.Gpu }
             Add-MonitorSample $gpuCard $r.Gpu
-            $gpuMem = if ($null -eq $r.Vram) { 'н/д' } else { '{0:N0} МБ (сумма адаптеров)' -f ($r.Vram/1MB) }
-            $thermal = if ($null -eq $r.Thermal) { 'н/д' } else { '{0:N1} °C (макс. зона ACPI, не CPU/GPU)' -f $r.Thermal }
-            $details.Text = "VRAM: $gpuMem$NL" + "Температура ACPI: $thermal$NL" + "Температура CPU/GPU: н/д (нет надёжного источника)$NL$NL" + $r.Details
+            $gpuMem = if ($null -eq $r.Vram) { 'н/д' } else { '{0:N0} МБ (доступная оценка)' -f ($r.Vram/1MB) }
+            $gpuTempValue=$null
+            if ($nvRows.Count -gt 0) {
+                $temps=@($nvRows | Where-Object {$null -ne $_.Temperature} | ForEach-Object {[double]$_.Temperature})
+                if ($temps.Count -gt 0) {$gpuTempValue=($temps | Measure-Object -Maximum).Maximum}
+            }
+            $gpuTemp = if ($null -eq $gpuTempValue) { 'н/д' } else { '{0:N0} °C (nvidia-smi)' -f $gpuTempValue }
+            $thermal = if ($null -eq $r.Thermal) { 'н/д' } else { '{0:N1} °C (ACPI, не температура CPU/GPU)' -f $r.Thermal }
+            $gpuNames=@($nvRows | Where-Object {$_.Name} | Select-Object -ExpandProperty Name -Unique)
+            $gpuName=if ($gpuNames.Count -gt 0) {$gpuNames -join '; '} else {'н/д'}
+            $details.Text = "GPU: $gpuName$NL" + "Температура GPU: $gpuTemp$NL" + "VRAM: $gpuMem$NL" + "Температура ACPI: $thermal$NL" + "Температура CPU: н/д (нет надёжного источника)$NL$NL" + $r.Details
         }
         if ($r.CpuSource -eq 'Win32' -and $r.RamSource -eq 'Win32') { $state.NativeSeen=$true }
         $state.Count++
