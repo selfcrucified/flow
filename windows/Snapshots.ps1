@@ -37,7 +37,7 @@ function Test-FlowNumber($n,[double]$min,[double]$max) {
 function Test-FlowSnapshot($s) {
     if ($null -eq $s -or $s.Schema -ne 1 -or $s.Utc -isnot [string]) { return $false }
     $date=[datetimeoffset]::MinValue
-    if (-not [datetimeoffset]::TryParse($s.Utc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind,[ref]$date)) { return $false }
+    if (-not [datetimeoffset]::TryParse($s.Utc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$date)) { return $false }
     if ($null -ne $s.Build -and ($s.Build -isnot [string] -or $s.Build -notmatch '^\d+(\.\d+){1,4}$')) { return $false }
     if ($null -ne $s.BootUtc -and ($s.BootUtc -isnot [string] -or -not [datetimeoffset]::TryParse($s.BootUtc,[ref]$date))) { return $false }
     if ($null -ne $s.Cpu -and -not (Test-FlowNumber $s.Cpu 0 100)) { return $false }
@@ -156,7 +156,12 @@ function Show-FlowSnapshots {
     $state=@{Rows=@(); Loading=$false; Error=$null; Captured=0}
     function Update-SnapshotComparison {
         if ($state.Loading) { return }
-        if ($state.Rows.Count -lt 2) { $report.Text='Для сравнения нужны два сохранённых снимка. Нажми «Сохранить снимок». Никаких автоматических записей.'; return }
+        if ($state.Rows.Count -eq 0) { $report.Text='Снимков пока нет. Нажми «Сохранить снимок». Никаких автоматических записей.'; return }
+        if ($state.Rows.Count -eq 1) {
+            $one=$state.Rows[0]
+            $report.Text="Первый снимок сохранён. Для сравнения нужен второй.$NL$NL"+(@(Compare-FlowSnapshots $one $one) -join $NL)
+            return
+        }
         if ($a.SelectedIndex -lt 0 -or $b.SelectedIndex -lt 0) { return }
         $report.Text=(@(Compare-FlowSnapshots $state.Rows[$a.SelectedIndex] $state.Rows[$b.SelectedIndex]) -join [Environment]::NewLine)
     }
