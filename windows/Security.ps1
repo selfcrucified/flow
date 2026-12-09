@@ -84,6 +84,16 @@ function Read-FlowSuspiciousProcesses {
         if ($f.Path) { "  Путь: $($f.Path)" }
         foreach ($reason in $f.Signals) { "  - $reason" }
     }
+    'ЛОКАЛЬНЫЕ СВЕДЕНИЯ О ФАЙЛАХ / до 5 разных путей с характерными признаками'
+    $seenPaths=@{}
+    foreach ($f in @($findings | Where-Object { $_.Path -and $_.Priority -gt 0 } | Sort-Object Priority -Descending)) {
+        if ($seenPaths.Count -ge 5) { break }
+        if ($seenPaths.ContainsKey($f.Path)) { continue }
+        $seenPaths[$f.Path]=$true
+        "  $($f.Name) | $($f.Path)"
+        Read-FlowFileEvidence $f.Path
+    }
+    if ($seenPaths.Count -eq 0) { '  Кандидатов с характерными признаками и доступным путём нет.' }
     'MICROSOFT DEFENDER / доступные сведения'
     try {
         $mp=Get-MpComputerStatus -ErrorAction Stop
@@ -93,7 +103,7 @@ function Read-FlowSuspiciousProcesses {
         foreach ($d in @($detections | Select-Object -First 10)) { "  ThreatID $($d.ThreatID) | время $($d.InitialDetectionTime) | действие успешно: $($d.ActionSuccess)" }
     } catch { 'Defender: сведения недоступны; это не означает отсутствие защиты или угроз.' }
     'При подозрении проверь процесс в Process Explorer и запусти штатную проверку антивируса. FLOW ничего не завершает, не удаляет и не отправляет.'
-    'Ограничения: нет проверки подписи, памяти процесса, сетевой репутации или длительного наблюдения за простаивающим ПК. Пустой результат не означает чистую систему.'
+    'Ограничения: нет полной проверки подписей с отзывом и каталогами, памяти процесса, сетевой репутации или длительного наблюдения за простаивающим ПК. Пустой результат не означает чистую систему.'
 }
 function Read-FlowStartupAudit {
     'АУДИТ АВТОЗАПУСКА / ограниченный набор источников Windows, не полный Autoruns.'
