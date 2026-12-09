@@ -21,6 +21,14 @@ function Get-FlowAuditCpu {
     }
     return $rows
 }
+function Find-FlowAuditIdentity($index,[int]$id,$created) {
+    if ($null -eq $created -or -not $index.ContainsKey($id)) {return}
+    try {
+        $ticks=([datetime]$created).ToUniversalTime().Ticks
+        $keys=@($index[$id] | Where-Object {[Math]::Abs([long]($_.Split(':')[1])-$ticks) -le 20000})
+        if ($keys.Count -eq 1) {return [string]$keys[0]}
+    } catch {}
+}
 function Read-FlowSuspiciousProcesses {
     'ПРОВЕРКА ПОДОЗРИТЕЛЬНЫХ ПРОЦЕССОВ / эвристики, не антивирус.'
     'CPU: короткий интервал около 3 секунд; GPU: моментальная оценка WDDM при наличии. Не доказательство скрытого майнинга.'
@@ -39,6 +47,12 @@ function Read-FlowSuspiciousProcesses {
             $cpu[$key]=[Math]::Min(100,100*($b[$key].Seconds-$a[$key].Seconds)/$elapsed/[Environment]::ProcessorCount)
         }
     }
+    $identityIndex=@{}
+    foreach ($key in $b.Keys) {
+        $id=[int]$b[$key].Id
+        if (-not $identityIndex.ContainsKey($id)) {$identityIndex[$id]=New-Object 'System.Collections.Generic.List[string]'}
+        $identityIndex[$id].Add([string]$key)
+    }
     $gpu=@{}
     $gpuAvailable=$false
     try {
@@ -52,22 +66,21 @@ function Read-FlowSuspiciousProcesses {
         }
     } catch {}
     $findings=New-Object 'System.Collections.Generic.List[object]'
-    $missing=0
+    $missing=0; $pathKnown=0; $commandKnown=0; $cpuKnown=0; $gpuKnown=0; $identityKnown=0; $checked=0
     foreach ($p in $meta) {
         $id=[int]$p.ProcessId
         if ($id -eq 0) { continue }
+        $checked++
+        if ($p.ExecutablePath) {$pathKnown++}
+        if ($p.CommandLine) {$commandKnown++}
         if (-not $p.ExecutablePath -or -not $p.CommandLine) { $missing++ }
-        $v=$null; $g=$null; $sameProcess=$false
-        try {
-            if ($p.CreationDate) {
-                $key="$($id):$(([datetime]$p.CreationDate).ToUniversalTime().Ticks)"
-                # WMI timestamp precision can differ from Process.StartTime. Match only a unique
-                # sample with the same PID and creation time within 2 ms.
-                $identityMatches=@($b.Keys | Where-Object { $_ -like "$($id):*" -and [Math]::Abs([long]($_.Split(':')[1])-([datetime]$p.CreationDate).ToUniversalTime().Ticks) -le 20000 })
-                if ($identityMatches.Count -eq 1) { $sameProcess=$true; if ($cpu.ContainsKey($identityMatches[0])) { $v=$cpu[$identityMatches[0]] } }
-            }
-        } catch {}
-        if ($sameProcess -and $gpu.ContainsKey($id)) { $g=$gpu[$id] }
+        $v=$null; $g=$null
+        $identity=Find-FlowAuditIdentity $identityIndex $id $p.CreationDate
+        if ($identity) {
+            $identityKnown++
+            if ($cpu.ContainsKey($identity)) {$v=$cpu[$identity];$cpuKnown++}
+            if ($gpu.ContainsKey($id)) {$g=$gpu[$id];$gpuKnown++}
+        }
         $signals=@(Get-FlowAuditSignals $p.Name $p.ExecutablePath $p.CommandLine $v $g)
         if ($signals.Count -gt 0) {
             $specific=@($signals | Where-Object { $_ -match 'майнинг|системного процесса' }).Count
@@ -75,7 +88,11 @@ function Read-FlowSuspiciousProcesses {
             [void]$findings.Add([pscustomobject]@{Name=$p.Name;Id=$id;Path=$p.ExecutablePath;CPU=$v;GPU=$g;Signals=$signals;Priority=$specific;Level=$level})
         }
     }
-    "Процессов в CIM: $($meta.Count) | без полного пути или аргументов: $missing | GPU-счётчики доступны: $gpuAvailable"
+    "Процессов в CIM: $($meta.Count) | проверено (без Idle): $checked"
+    "Покрытие: путь $pathKnown/$checked | аргументы $commandKnown/$checked | CPU $cpuKnown/$checked | GPU $gpuKnown/$checked"
+    "Совпадение PID и времени запуска: $identityKnown/$checked | GPU-счётчики доступны: $gpuAvailable"
+    if ($missing -gt 0 -or $cpuKnown -lt $checked) {'ВНИМАНИЕ: проверка неполная. Отсутствующие сведения не считаются безопасными или нулевой нагрузкой.'}
+    'Отсутствие записи GPU для процесса не означает нулевую загрузку.'
     "Процессов с признаками: $($findings.Count) (до 40 в отчёте)."
     foreach ($f in @($findings | Sort-Object @{Expression='Priority';Descending=$true},@{Expression={$_.Signals.Count};Descending=$true},@{Expression='CPU';Descending=$true} | Select-Object -First 40)) {
         $c=if ($null -eq $f.CPU) {'н/д'} else {'{0:N1}%' -f $f.CPU}
@@ -97,7 +114,8 @@ function Read-FlowSuspiciousProcesses {
     'MICROSOFT DEFENDER / доступные сведения'
     try {
         $mp=Get-MpComputerStatus -ErrorAction Stop
-        "Антивирус: $($mp.AntivirusEnabled) | защита в реальном времени: $($mp.RealTimeProtectionEnabled) | дата сигнатур: $($mp.AntivirusSignatureLastUpdated)"
+        $signatureDate=if ($mp.AntivirusSignatureLastUpdated) {([datetime]$mp.AntivirusSignatureLastUpdated).ToString('dd.MM.yyyy HH:mm:ss')} else {'н/д'}
+        "Антивирус: $($mp.AntivirusEnabled) | защита в реальном времени: $($mp.RealTimeProtectionEnabled) | дата сигнатур: $signatureDate"
         $detections=@(Get-MpThreatDetection -ErrorAction Stop | Select-Object -First 100)
         "Доступных записей обнаружений (до 100): $($detections.Count). Исторические записи не означают активное заражение."
         foreach ($d in @($detections | Select-Object -First 10)) { "  ThreatID $($d.ThreatID) | время $($d.InitialDetectionTime) | действие успешно: $($d.ActionSuccess)" }
