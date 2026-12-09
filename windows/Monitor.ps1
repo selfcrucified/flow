@@ -1,0 +1,280 @@
+﻿# FLOW. live monitor / Windows PowerShell 5.1
+# No writes, no external requests, no admin. One worker only while the window is open.
+function Show-FlowMonitor {
+    param([System.Windows.Forms.Form]$Owner, [switch]$Test)
+    Add-Type -AssemblyName System.Windows.Forms.DataVisualization
+    $win = New-Object Windows.Forms.Form
+    $win.Text = 'FLOW. / Мониторинг 0.3.0'
+    $win.StartPosition = 'CenterScreen'
+    $win.Size = New-Object Drawing.Size(1140,790)
+    $win.MinimumSize = New-Object Drawing.Size(900,640)
+    $win.BackColor = $bg
+    $win.ForeColor = $fg
+    $win.Font = New-Object Drawing.Font('Segoe UI',10)
+    $win.AutoScaleMode = 'Dpi'
+    $layout = New-Object Windows.Forms.TableLayoutPanel
+    $layout.Dock = 'Fill'
+    $layout.Padding = New-Object Windows.Forms.Padding(12)
+    $layout.ColumnCount = 2
+    $layout.RowCount = 5
+    foreach ($c in 1..2) { [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',50))) }
+    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',48)))
+    foreach ($r in 1..3) { [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',33.333))) }
+    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',30)))
+    $win.Controls.Add($layout)
+    $head = New-Object Windows.Forms.FlowLayoutPanel
+    $head.Dock = 'Fill'
+    $head.WrapContents = $false
+    $heading = New-Object Windows.Forms.Label
+    $heading.Text = 'FLOW.  /  LIVE'
+    $heading.Font = New-Object Drawing.Font('Segoe UI',18)
+    $heading.ForeColor = $fg
+    $heading.AutoSize = $true
+    $heading.Margin = New-Object Windows.Forms.Padding(4,4,24,0)
+    $pause = New-Button 'Пауза' 100
+    $head.Controls.AddRange(@($heading,$pause))
+    $layout.Controls.Add($head,0,0)
+    $layout.SetColumnSpan($head,2)
+
+    function New-MonitorCard([string]$name,[int]$col,[int]$row,[bool]$percent) {
+        $p = New-Object Windows.Forms.TableLayoutPanel
+        $p.Dock = 'Fill'
+        $p.BackColor = $panel
+        $p.Padding = New-Object Windows.Forms.Padding(8)
+        $p.ColumnCount = 1
+        $p.RowCount = 3
+        [void]$p.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+        [void]$p.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',21)))
+        [void]$p.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',29)))
+        [void]$p.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
+        $label = New-Label $name
+        $value = New-Object Windows.Forms.Label
+        $value.Dock = 'Fill'
+        $value.Font = New-Object Drawing.Font('Segoe UI',14)
+        $value.ForeColor = $fg
+        $value.Text = 'н/д'
+        $p.Controls.Add($label,0,0)
+        $p.Controls.Add($value,0,1)
+        $chart = New-Object Windows.Forms.DataVisualization.Charting.Chart
+        $chart.Dock = 'Fill'
+        $chart.BackColor = $panel
+        $area = New-Object Windows.Forms.DataVisualization.Charting.ChartArea('main')
+        $area.BackColor = $bg
+        $area.AxisX.Enabled = 'False'
+        $area.AxisX.Minimum = 0
+        $area.AxisX.Maximum = 59
+        $area.AxisY.Minimum = 0
+        if ($percent) { $area.AxisY.Maximum = 100; $area.AxisY.Interval = 25 }
+        $area.AxisY.LabelStyle.ForeColor = $muted
+        $area.AxisY.MajorGrid.LineColor = [Drawing.Color]::FromArgb(43,46,54)
+        $area.AxisY.LineColor = $muted
+        [void]$chart.ChartAreas.Add($area)
+        $series = New-Object Windows.Forms.DataVisualization.Charting.Series('value')
+        $series.ChartType = 'Line'
+        $series.Color = [Drawing.Color]::FromArgb(204,112,122)
+        $series.BorderWidth = 2
+        $series.ChartArea = 'main'
+        [void]$chart.Series.Add($series)
+        $p.Controls.Add($chart,0,2)
+        $layout.Controls.Add($p,$col,$row)
+        return @{ Value=$value; Chart=$chart; Series=$series; Samples=(New-Object 'System.Collections.Generic.List[object]') }
+    }
+
+    $cpuCard = New-MonitorCard 'ПРОЦЕССОР · %' 0 1 $true
+    $ramCard = New-MonitorCard 'ОПЕРАТИВНАЯ ПАМЯТЬ · %' 1 1 $true
+    $gpuCard = New-MonitorCard 'GPU · самый загруженный движок, %' 0 2 $true
+    $diskCard = New-MonitorCard 'ДИСКИ · чтение + запись, МБ/с' 1 2 $false
+    $netCard = New-MonitorCard 'СЕТЬ · самый активный интерфейс, МБ/с' 0 3 $false
+    $details = New-Object Windows.Forms.TextBox
+    $details.Dock = 'Fill'
+    $details.Multiline = $true
+    $details.ReadOnly = $true
+    $details.ScrollBars = 'Vertical'
+    $details.WordWrap = $true
+    $details.BackColor = $panel
+    $details.ForeColor = $fg
+    $details.BorderStyle = 'None'
+    $details.Font = New-Object Drawing.Font('Consolas',10)
+    $details.Text = 'Получение данных...'
+    $layout.Controls.Add($details,1,3)
+    $foot = New-Label 'Только чтение · локальные измерения · до 60 точек'
+    $foot.Anchor = 'Left'
+    $layout.Controls.Add($foot,0,4)
+    $layout.SetColumnSpan($foot,2)
+    $state = @{ Pipe=$null; Pending=$null; Next=[DateTime]::UtcNow; Count=0; Paused=$false; Failure=$null; LastNet=''; LastGpu=$null; Deadline=[DateTime]::UtcNow.AddSeconds(90); FirstValid=$false }
+    # Worker runs outside the UI thread. Each query is bounded and failure is represented as null.
+    $worker = {
+        param([bool]$extended)
+        $ErrorActionPreference = 'Stop'
+        $r = [ordered]@{ Cpu=$null; Ram=$null; Used=$null; Total=$null; Disk=$null; Rx=$null; Tx=$null; NetName=$null; Gpu=$null; Vram=$null; Thermal=$null; Extended=$extended; Details=$null }
+        try {
+            $p = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -OperationTimeoutSec 3
+            if ($null -ne $p.PercentProcessorTime) { $r.Cpu = [Math]::Min(100,[Math]::Max(0,[double]$p.PercentProcessorTime)) }
+        } catch {}
+        try {
+            $os = Get-CimInstance Win32_OperatingSystem -OperationTimeoutSec 3
+            $total = [double]$os.TotalVisibleMemorySize * 1024
+            $used = $total - ([double]$os.FreePhysicalMemory * 1024)
+            if ($total -gt 0) { $r.Total=$total; $r.Used=$used; $r.Ram=[Math]::Min(100,[Math]::Max(0,100*$used/$total)) }
+        } catch {}
+        try {
+            $disk = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter "Name='_Total'" -OperationTimeoutSec 3
+            if ($null -ne $disk.DiskBytesPersec) { $r.Disk=[double]$disk.DiskBytesPersec/1MB }
+        } catch {}
+        try {
+            $net = Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface -OperationTimeoutSec 3 |
+                Sort-Object BytesTotalPersec -Descending | Select-Object -First 1
+            if ($net) {
+                $r.NetName=[string]$net.Name
+                $r.Rx=[double]$net.BytesReceivedPersec/1MB
+                $r.Tx=[double]$net.BytesSentPersec/1MB
+            }
+        } catch {}
+        if ($extended) {
+            try {
+                $engines = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -OperationTimeoutSec 3)
+                if ($engines.Count -gt 0) {
+                    # One engine can be represented by several processes; group by engine identity.
+                    $groups = @($engines | Group-Object -Property { $_.Name -replace '^pid_\d+_','' } | ForEach-Object {
+                        ($_.Group | Measure-Object UtilizationPercentage -Sum).Sum
+                    })
+                    if ($groups.Count -gt 0) { $r.Gpu=[Math]::Min(100,[Math]::Max(0,[double](($groups | Measure-Object -Maximum).Maximum))) }
+                }
+            } catch {}
+            try {
+                $mem = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -OperationTimeoutSec 3)
+                if ($mem.Count -gt 0) { $r.Vram=[double](($mem | Measure-Object DedicatedUsage -Sum).Sum) }
+            } catch {}
+            try {
+                $zones = @(Get-CimInstance -Namespace root/wmi -ClassName MSAcpi_ThermalZoneTemperature -OperationTimeoutSec 3 |
+                    Where-Object { $_.CurrentTemperature -gt 0 })
+                if ($zones.Count -gt 0) {
+                    $t = [double](($zones | Measure-Object CurrentTemperature -Maximum).Maximum)/10-273.15
+                    if ($t -ge -20 -and $t -le 150) { $r.Thermal=$t }
+                }
+            } catch {}
+            $lines = New-Object 'System.Collections.Generic.List[string]'
+            [void]$lines.Add('ДИСКИ / свободно')
+            foreach ($d in [IO.DriveInfo]::GetDrives()) {
+                try {
+                    if ($d.DriveType -eq 'Fixed' -and $d.IsReady) {
+                        [void]$lines.Add(('{0}  {1:N1} / {2:N1} ГБ' -f $d.Name,($d.AvailableFreeSpace/1GB),($d.TotalSize/1GB)))
+                    }
+                } catch {}
+            }
+            [void]$lines.Add('')
+            [void]$lines.Add('ПАМЯТЬ / приложения (рабочие наборы)')
+            try {
+                $apps = @(Get-Process -ErrorAction SilentlyContinue | Group-Object ProcessName | ForEach-Object {
+                    [pscustomobject]@{Name=$_.Name; Bytes=($_.Group | Measure-Object WorkingSet64 -Sum).Sum}
+                } | Sort-Object Bytes -Descending | Select-Object -First 5)
+                foreach ($app in $apps) { [void]$lines.Add(('{0}  {1:N0} МБ' -f $app.Name,($app.Bytes/1MB))) }
+            } catch {}
+            [void]$lines.Add('')
+            [void]$lines.Add('VPN / службы, не проверка трафика')
+            try {
+                $services = @(Get-Service -ErrorAction Stop | Where-Object { $_.Name -match 'amnezia|wireguard|zapret|hiddify' })
+                if ($services.Count -eq 0) { [void]$lines.Add('Не обнаружены.') }
+                foreach ($svc in $services) { [void]$lines.Add("$($svc.Name) | $($svc.Status)") }
+            } catch { [void]$lines.Add('Сведения недоступны.') }
+            $r.Details=$lines -join [Environment]::NewLine
+        }
+        [pscustomobject]$r
+    }
+    function Add-MonitorSample($card,$number) {
+        $card.Samples.Add($number)
+        if ($card.Samples.Count -gt 60) { $card.Samples.RemoveAt(0) }
+        $card.Series.Points.Clear()
+        $offset = 60 - $card.Samples.Count
+        for ($i=0; $i -lt $card.Samples.Count; $i++) {
+            $v = $card.Samples[$i]
+            $idx = $card.Series.Points.AddXY(($offset+$i),$(if ($null -eq $v) { 0.0 } else { [double]$v }))
+            if ($null -eq $v) { $card.Series.Points[$idx].IsEmpty = $true }
+        }
+    }
+    function Set-MonitorSample($r) {
+        $cpuCard.Value.Text = if ($null -eq $r.Cpu) { 'н/д' } else { '{0:N0} %' -f $r.Cpu }
+        $ramCard.Value.Text = if ($null -eq $r.Ram) { 'н/д' } else { '{0:N0} % · {1:N1} / {2:N1} ГБ' -f $r.Ram,($r.Used/1GB),($r.Total/1GB) }
+        $diskCard.Value.Text = if ($null -eq $r.Disk) { 'н/д' } else { '{0:N2} МБ/с' -f $r.Disk }
+        Add-MonitorSample $cpuCard $r.Cpu
+        Add-MonitorSample $ramCard $r.Ram
+        Add-MonitorSample $diskCard $r.Disk
+        if ($r.NetName -ne $state.LastNet) { $netCard.Samples.Clear(); $state.LastNet=$r.NetName }
+        $netVal = if ($null -eq $r.Rx -or $null -eq $r.Tx) { $null } else { $r.Rx+$r.Tx }
+        $netCard.Value.Text = if ($null -eq $netVal) { 'н/д' } else { '↓ {0:N2}  ↑ {1:N2} МБ/с' -f $r.Rx,$r.Tx }
+        Add-MonitorSample $netCard $netVal
+        if ($r.Extended) {
+            $state.LastGpu=$r.Gpu
+            $gpuCard.Value.Text = if ($null -eq $r.Gpu) { 'н/д' } else { '{0:N0} %' -f $r.Gpu }
+            Add-MonitorSample $gpuCard $r.Gpu
+            $gpuMem = if ($null -eq $r.Vram) { 'н/д' } else { '{0:N0} МБ (сумма адаптеров)' -f ($r.Vram/1MB) }
+            $thermal = if ($null -eq $r.Thermal) { 'н/д' } else { '{0:N1} °C (макс. зона ACPI, не CPU/GPU)' -f $r.Thermal }
+            $details.Text = "VRAM: $gpuMem$NL" + "Температура ACPI: $thermal$NL" + "Температура CPU/GPU: н/д (нет надёжного источника)$NL$NL" + $r.Details
+        }
+        $state.Count++
+        if ($null -ne $r.Cpu -and $null -ne $r.Ram) { $state.FirstValid=$true }
+        $iface = if ($r.NetName) { $r.NetName } else { 'н/д' }
+        $foot.Text = "Только чтение | $(Get-Date -Format 'HH:mm:ss') | сеть: $iface"
+    }
+    $tick = New-Object Windows.Forms.Timer
+    $tick.Interval = 250
+    $pause.Add_Click({
+        $state.Paused = -not $state.Paused
+        $pause.Text = if ($state.Paused) { 'Продолжить' } else { 'Пауза' }
+        if ($state.Paused) { $foot.Text='Пауза · новые измерения не запускаются' }
+    })
+    $tick.Add_Tick({
+        try {
+            if ($state.Pending -and $state.Pending.IsCompleted) {
+                try {
+                    $values = @($state.Pipe.EndInvoke($state.Pending))
+                    if ($values.Count -eq 1) { if (-not $state.Paused) { Set-MonitorSample $values[0] } }
+                    else { $foot.Text='Измерение недоступно; повторная попытка.' }
+                } finally {
+                    $state.Pipe.Dispose()
+                    $state.Pipe=$null
+                    $state.Pending=$null
+                    $state.Next=[DateTime]::UtcNow.AddSeconds(2)
+                }
+            }
+            if ($Test -and $state.Count -ge 2) {
+                if (-not $state.FirstValid -or $cpuCard.Samples.Count -ne 2 -or $ramCard.Series.Points.Count -ne 2 -or $gpuCard.Samples.Count -ne 1) { throw 'Monitor sample/chart assertion failed.' }
+                $win.Close()
+                return
+            }
+            if ($Test -and [DateTime]::UtcNow -gt $state.Deadline) { throw 'Monitor test timed out.' }
+            if (-not $state.Paused -and -not $state.Pending -and [DateTime]::UtcNow -ge $state.Next) {
+                $state.Pipe=[PowerShell]::Create()
+                [void]$state.Pipe.AddScript($worker.ToString()).AddArgument(($state.Count % 3 -eq 0))
+                $state.Pending=$state.Pipe.BeginInvoke()
+            }
+        } catch {
+            $state.Failure=$_.Exception.Message
+            $foot.Text="Ошибка измерения: $($state.Failure)"
+            if ($Test) { $win.Close() }
+            else {
+                if ($state.Pipe) { $state.Pipe.Dispose() }
+                $state.Pipe=$null; $state.Pending=$null
+                $state.Next=[DateTime]::UtcNow.AddSeconds(5)
+            }
+        }
+    })
+    $win.Add_Shown({ $tick.Start() })
+    $win.Add_FormClosing({ $tick.Stop() })
+    try {
+        if ($Owner) { [void]$win.ShowDialog($Owner) } else { [void]$win.ShowDialog() }
+        if ($Test) {
+            if ($state.Failure) { throw $state.Failure }
+            if ($state.Count -lt 2) { throw 'Monitor did not collect two samples.' }
+            Write-Output 'FLOW monitor smoke passed: worker, two samples, charts, modal close.'
+        }
+    } finally {
+        $tick.Stop()
+        $tick.Dispose()
+        if ($state.Pipe) {
+            try { if ($state.Pending -and -not $state.Pending.IsCompleted) { $state.Pipe.Stop() } } catch {}
+            $state.Pipe.Dispose()
+        }
+        $win.Dispose()
+    }
+}
