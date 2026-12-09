@@ -42,7 +42,7 @@ jobs:
           if ($launcher -notmatch '(?i)-ExecutionPolicy\s+Bypass') { throw 'Launcher must use process-scoped Bypass.' }
           if ($launcher -match '(?i)Set-ExecutionPolicy|\brunas\b|\bschtasks\b|ExecutionPolicy\s+(Unrestricted|RemoteSigned|AllSigned)') { throw 'Unsafe or persistent launcher policy change.' }
           Write-Host 'Command denylist and launcher checks passed.'
-      - name: Exercise real WinForms window and fourteen diagnostics
+      - name: Exercise real WinForms window and fifteen diagnostics
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
