@@ -1,11 +1,11 @@
-﻿# FLOW. Windows 0.6.0-preview
+﻿# FLOW. Windows 0.6.1-preview
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
 param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest, [switch]$ProcessSmokeTest, [switch]$SnapshotSmokeTest, [switch]$StorageSmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.6.0-preview - script parsed.'
+    Write-Output 'FLOW. Windows 0.6.1-preview - script parsed.'
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -293,55 +293,87 @@ function Read-Folder {
     "Файлов: $($files.Count) | размер: $(Format-Size $sum)"
     'Крупнейшие файлы среди просмотренных:'
     $files | Sort-Object Length -Descending | Select-Object -First 15 | ForEach-Object {
-        '  {0}  |  {1}' -f (Format-Size $_.Length),$_.Name
+        '  {0} ({1:N0} Б) | {2}' -f (Format-Size $_.Length),$_.Length,$_.Name
     }
 }
 function Read-Duplicates {
     $files = @(Get-FolderFiles)
     "Папка: $script:scanPath"
     foreach ($note in (Get-FolderScanNotes)) { $note }
-    'Сравнение SHA-256. Файлы не изменяются.'
-    if ($files.Count -gt 2000) {
-        'Ограничение: просмотрены первые 2000 файлов.'
-        $files = @($files | Select-Object -First 2000)
-    }
+    'Сравнение SHA-256 по точному размеру в байтах. Файлы не изменяются.'
+    $incomplete=[bool]($script:folderLimitReached -or $script:folderSkippedLinks.Count -gt 0)
     $sameSize = @($files | Group-Object -Property Length | Where-Object { $_.Count -gt 1 })
-    if ($sameSize.Count -eq 0) { 'Кандидатов с одинаковым размером нет. Дубликаты не найдены.'; return }
+    if ($sameSize.Count -eq 0) {
+        "Проверено файлов: $($files.Count) | групп одинакового точного размера: 0"
+        'Равенство проверяется по числу байт, а не по округлённому размеру в МБ.'
+        $rounded = @($files | Group-Object -Property { Format-Size $_.Length } | Where-Object { $_.Count -gt 1 })
+        if ($rounded.Count -gt 0) {
+            'Одинаково округляются, но различаются по числу байт:'
+            foreach ($g in $rounded) {
+                "  Отображаемый размер: $($g.Name)"
+                foreach ($item in @($g.Group | Sort-Object Length,Name)) {
+                    "    $($item.Length) Б | $($item.Name)"
+                }
+            }
+        }
+        if ($incomplete) { 'Дубликаты не обнаружены в доступной части; выборка неполная из-за ограничений или пропусков.' }
+        else { 'Кандидатов для хеширования нет. Дубликаты не найдены.' }
+        return
+    }
     $candidates = @($sameSize | ForEach-Object { $_.Group })
     $tooLarge = @($candidates | Where-Object { $_.Length -gt 536870912 })
-    $eligible=@($candidates | Where-Object { $_.Length -le 536870912 })
+    $eligible = @($candidates | Where-Object { $_.Length -le 536870912 })
+    if ($tooLarge.Count -gt 0) {
+        $incomplete=$true
+        "Пропущено файлов больше 512 МБ: $($tooLarge.Count)"
+    }
     $candidates = @($eligible | Select-Object -First 500)
-    if ($eligible.Count -gt 500) {'ВНИМАНИЕ: ограничение 500 кандидатов, выборка неполная.'}
+    if ($eligible.Count -gt 500) {
+        $incomplete=$true
+        'ВНИМАНИЕ: ограничение 500 кандидатов, выборка неполная.'
+    }
     "Файлов-кандидатов для хеширования: $($candidates.Count)"
-    if ($tooLarge.Count -gt 0) { "Пропущено файлов больше 512 МБ: $($tooLarge.Count)" }
     $hashes = @{}
     $failed = 0
-    $totalRead=0L
-    $clock=[Diagnostics.Stopwatch]::StartNew()
+    $hashed = 0
+    $totalRead = 0L
+    $clock = [Diagnostics.Stopwatch]::StartNew()
     foreach ($file in $candidates) {
         try {
-            if ($clock.Elapsed.TotalSeconds -ge 180 -or $totalRead+$file.Length -gt 4GB) {'ВНИМАНИЕ: лимит времени или чтения, выборка неполная.';break}
-            $fresh=Get-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
-            if (([int]$fresh.Attributes -band 0x441404) -ne 0 -or $fresh.Length -ne $file.Length) {$failed++;continue}
-            $totalRead+=$fresh.Length
+            if ($clock.Elapsed.TotalSeconds -ge 180 -or $totalRead+$file.Length -gt 4GB) {
+                $incomplete=$true
+                'ВНИМАНИЕ: достигнут лимит 180 секунд или 4 ГиБ чтения; выборка неполная.'
+                break
+            }
+            $fresh = Get-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            if (([int]$fresh.Attributes -band 0x441404) -ne 0 -or $fresh.Length -ne $file.Length) {
+                $failed++;$incomplete=$true
+                continue
+            }
             $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256 -ErrorAction Stop).Hash
+            $totalRead += $file.Length
+            $hashed++
             if (-not $hashes.ContainsKey($hash)) { $hashes[$hash] = New-Object System.Collections.ArrayList }
             [void]$hashes[$hash].Add($file)
         } catch {
-            $failed++
+            $failed++;$incomplete=$true
             "Не удалось прочитать: $($file.Name) | $($_.Exception.Message)"
         }
     }
     $dupes = @($hashes.GetEnumerator() | Where-Object { $_.Value.Count -gt 1 } | Sort-Object { $_.Value[0].Name })
-    if ($dupes.Count -eq 0) { 'Полных дубликатов по SHA-256 не найдено.' }
+    if ($dupes.Count -eq 0) {
+        if ($incomplete) { 'Полные дубликаты не обнаружены в проверенной части; поиск неполный.' }
+        else { 'Полных дубликатов по SHA-256 не найдено.' }
+    }
     foreach ($group in $dupes) {
         $items = @($group.Value)
-        $bytes = [double]$items[0].Length
-        "Одинаковое содержимое: $($items.Count) файла(ов) | $(Format-Size $bytes) | SHA-256 $($group.Key.Substring(0,12))…"
+        $bytes = [long]$items[0].Length
+        "Одинаковое содержимое: $($items.Count) файла(ов) | $(Format-Size $bytes) ($bytes Б) | SHA-256 $($group.Key.Substring(0,12))…"
         foreach ($item in $items) { "  $($item.Name)" }
     }
-    "Групп дубликатов: $($dupes.Count) | ошибок чтения: $failed"
-    'Это только отчёт. Жёсткие ссылки и изменения после чтения не проверяются этим старым сценарием. Для расширенной проверки используй «Файлы / Дубликаты».'
+    "Групп дубликатов: $($dupes.Count) | хешировано файлов: $hashed | прочитано: $(Format-Size $totalRead) | ошибок чтения: $failed"
+    if ($incomplete) { 'ВНИМАНИЕ: поиск неполный. Отсутствие найденных совпадений не доказывает отсутствие дубликатов во всей папке.' }
+    'Это только отчёт. Жёсткие ссылки и изменения между проверкой метаданных и чтением полностью не исключаются; для расширенного поиска используй «Файлы / Дубликаты».'
     'Удаление и перемещение не выполняются.'
 }
 function Read-SortPlan {
@@ -393,7 +425,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.6.0-preview'
+$form.Text = 'FLOW. / Windows 0.6.1-preview'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -762,6 +794,8 @@ if ($SmokeTest) {
         [IO.File]::WriteAllText((Join-Path $fixture 'example-copy.txt'),'FLOW smoke fixture')
         [IO.File]::WriteAllBytes((Join-Path $fixture 'example.png'),[byte[]]@(1,2,3,4))
         [IO.File]::WriteAllText((Join-Path $fixture 'example.html'),'<html><body>FLOW</body></html>')
+        [IO.File]::WriteAllBytes((Join-Path $fixture 'near-a.bin'),(New-Object byte[] 1048576))
+        [IO.File]::WriteAllBytes((Join-Path $fixture 'near-b.bin'),(New-Object byte[] 1048577))
         $systemFixture = Join-Path $fixture 'pagefile.sys'
         [IO.File]::WriteAllText($systemFixture,'FLOW system-file fixture')
         [IO.File]::SetAttributes($systemFixture,([IO.FileAttributes]::Hidden -bor [IO.FileAttributes]::System))
@@ -772,6 +806,9 @@ if ($SmokeTest) {
         if (Test-IsRootPath $fixture) { throw 'Regular-folder detection failed.' }
         if ((Get-FlowEventCategory ([pscustomobject]@{ProviderName='Microsoft-Windows-Kernel-Power';Id=41})) -ne 'Некорректное завершение работы') { throw 'Power event categorization failed.' }
         if ((Get-FlowEventCategory ([pscustomobject]@{ProviderName='Application Error';Id=1000})) -ne 'Сбой приложения') { throw 'Application event categorization failed.' }
+        if ((Get-FlowEventCategory ([pscustomobject]@{ProviderName='Microsoft-Windows-WindowsUpdateClient';Id=20})) -ne 'Обновления Windows') { throw 'Windows Update event categorization failed.' }
+        $eventMessage=Get-FlowEventMessagePreview ([pscustomobject]@{Message=($env:USERPROFILE+'\FLOW-test'+[Environment]::NewLine+'second line')})
+        if ($eventMessage -notmatch '%USERPROFILE%' -or $eventMessage -match '[\r\n]' -or $eventMessage.Length -gt 300) { throw 'Event message redaction/preview failed.' }
         $preset.SelectedIndex = 4
         if ($checks.CheckedIndices.Count -ne 1 -or $checks.CheckedIndices[0] -ne 10) { throw 'Event preset selection failed.' }
         $gpuFixture=@(Convert-FlowNvidiaCsv '0, NVIDIA Test GPU, 51, 1800, 9000, 16384, 1024, 0')
@@ -823,6 +860,8 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'example\.txt' -or $output.Text -notmatch 'example\.png') { throw 'Missing fixture files in report.' }
                     if ($output.Text -notmatch 'Документы' -or $output.Text -notmatch 'Изображения' -or $output.Text -notmatch 'Веб') { throw 'Incorrect file grouping.' }
                     if ($output.Text -notmatch 'Одинаковое содержимое' -or $output.Text -notmatch 'example-copy\.txt') { throw 'SHA-256 duplicate detection failed.' }
+                    if ($output.Text -notmatch 'Одинаково округляются, но различаются по числу байт' -or $output.Text -notmatch 'near-a\.bin' -or $output.Text -notmatch 'near-b\.bin') { throw 'Exact-size duplicate explanation failed.' }
+                    if ($output.Text -notmatch 'Краткие детали частых событий') { throw 'Event detail section missing.' }
                     if ($output.Text -notmatch 'Память по приложениям' -or $output.Text -notmatch 'DNS example\.com') { throw 'New diagnostic steps are missing.' }
                     if ($output.Text -notmatch 'Загрузка CPU \(оценка WMI\)' -or $output.Text -notmatch 'WinDivert:' -or $output.Text -notmatch 'Итоговая метрика') { throw 'CPU, WinDivert or effective-route diagnostics are missing.' }
                     if ($output.Text -notmatch 'Пропущено системных/служебных файлов: 1' -or $output.Text -notmatch '\d{2}\.\d{2}\.\d{4}') { throw 'System-file filtering or date formatting failed.' }
@@ -831,7 +870,7 @@ if ($SmokeTest) {
                     if ($output.Text -notmatch 'АУДИТ АВТОЗАПУСКА' -or $output.Text -notmatch 'ПРОВЕРКА ПОДОЗРИТЕЛЬНЫХ ПРОЦЕССОВ') { throw 'Security report missing.' }
                     if ($output.Text -notmatch 'СОЕДИНЕНИЯ И ПОРТЫ' -or $output.Text -notmatch 'IPv6 / адреса') { throw 'Network inventory missing.' }
                     if ($script:runHistory.Count -ne 1 -or $script:runHistory[0].Result -ne 'Выполнение завершено' -or $script:runHistory[0].Errors -ne 0) { throw 'Session history was not recorded correctly.' }
-                    if (@([IO.Directory]::GetFiles($fixture)).Count -ne 5) { throw 'Fixture files changed.' }
+                    if (@([IO.Directory]::GetFiles($fixture)).Count -ne 7) { throw 'Fixture files changed.' }
                 } catch { $script:smokeError = $_.Exception.Message }
                 $form.Close()
             }
@@ -844,7 +883,7 @@ if ($SmokeTest) {
     } finally {
         $watch.Stop()
         $watch.Dispose()
-        foreach ($name in @('example.txt','example-copy.txt','example.png','example.html','pagefile.sys')) {
+        foreach ($name in @('example.txt','example-copy.txt','example.png','example.html','near-a.bin','near-b.bin','pagefile.sys')) {
             [IO.File]::Delete((Join-Path $fixture $name))
         }
         [IO.Directory]::Delete($fixture)
