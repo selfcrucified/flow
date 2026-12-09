@@ -24,6 +24,8 @@ jobs:
           if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'PowerShell syntax errors' }
           $monitorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Monitor.ps1'), [ref]$tokens, [ref]$errors)
           if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'Monitor syntax errors' }
+          $eventAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Events.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count) { $errors | Format-List | Out-String | Write-Host; throw 'Event module syntax errors' }
           & .\windows\FLOW.ps1 -Check
       - name: Check prohibited system-changing commands
         shell: powershell
@@ -36,12 +38,14 @@ jobs:
           $bad = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
           $monitorAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Monitor.ps1'), [ref]$tokens, [ref]$errors)
           $bad += @($monitorAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
+          $eventAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'windows/Events.ps1'), [ref]$tokens, [ref]$errors)
+          $bad += @($eventAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $denied -contains $n.GetCommandName() }, $true))
           if ($bad.Count) { throw ('Forbidden commands: ' + ($bad.Extent.Text -join '; ')) }
           $launcher = Get-Content windows/START.cmd -Raw
           if ($launcher -notmatch '(?i)-ExecutionPolicy\s+Bypass') { throw 'Launcher must use process-scoped Bypass.' }
           if ($launcher -match '(?i)Set-ExecutionPolicy|\brunas\b|\bschtasks\b|ExecutionPolicy\s+(Unrestricted|RemoteSigned|AllSigned)') { throw 'Unsafe or persistent launcher policy change.' }
           Write-Host 'Command denylist and launcher checks passed.'
-      - name: Exercise real WinForms window and ten diagnostics
+      - name: Exercise real WinForms window and eleven diagnostics
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
