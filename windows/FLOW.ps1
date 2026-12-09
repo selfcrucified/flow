@@ -1,11 +1,11 @@
-﻿# FLOW. Windows 0.2.1
+﻿# FLOW. Windows 0.3.0
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
-param([switch]$Check, [switch]$SmokeTest)
+param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.2.1 - script parsed.'
+    Write-Output 'FLOW. Windows 0.3.0 - script parsed.'
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -22,7 +22,8 @@ $accent = [Drawing.Color]::FromArgb(120,56,65)
 function Format-Size([double]$bytes) {
     if ($bytes -ge 1GB) { return ('{0:N2} ГБ' -f ($bytes / 1GB)) }
     if ($bytes -ge 1MB) { return ('{0:N1} МБ' -f ($bytes / 1MB)) }
-    return ('{0:N0} КБ' -f ($bytes / 1KB))
+    if ($bytes -ge 1KB) { return ('{0:N1} КБ' -f ($bytes / 1KB)) }
+    return ('{0:N0} Б' -f $bytes)
 }
 function Get-DownloadsPath {
     $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
@@ -361,7 +362,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.2.1'
+$form.Text = 'FLOW. / Windows 0.3.0'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -389,6 +390,11 @@ function New-Label([string]$value) {
     $l.ForeColor = $muted
     return $l
 }
+. (Join-Path $PSScriptRoot 'Monitor.ps1')
+if ($MonitorSmokeTest) {
+    try { Show-FlowMonitor -Test } finally { $form.Dispose() }
+    return
+}
 $root = New-Object Windows.Forms.TableLayoutPanel
 $root.Dock = 'Fill'
 $root.Padding = New-Object Windows.Forms.Padding(12)
@@ -403,7 +409,22 @@ $title = New-Label 'FLOW.    /    ЛОКАЛЬНЫЕ СЦЕНАРИИ'
 $title.Font = New-Object Drawing.Font('Segoe UI',18)
 $title.ForeColor = $fg
 $title.Anchor = 'Left'
-$root.Controls.Add($title,0,0)
+$titleBar = New-Object Windows.Forms.TableLayoutPanel
+$titleBar.Dock = 'Fill'
+$titleBar.ColumnCount = 2
+$titleBar.RowCount = 1
+[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',160)))
+$titleBar.Controls.Add($title,0,0)
+$monitor = New-Button 'Мониторинг' 150
+$monitor.BackColor = $accent
+$monitor.Anchor = 'Right'
+$titleBar.Controls.Add($monitor,1,0)
+$root.Controls.Add($titleBar,0,0)
+$monitor.Add_Click({
+    try { Show-FlowMonitor -Owner $form }
+    catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Мониторинг') }
+})
 $bar = New-Object Windows.Forms.FlowLayoutPanel
 $bar.Dock = 'Fill'
 $bar.WrapContents = $false
@@ -574,7 +595,7 @@ $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 100
 function Set-Busy([bool]$value) {
     $script:busy = $value
-    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history)) { $c.Enabled = -not $value }
+    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor)) { $c.Enabled = -not $value }
     $stop.Enabled = $value
 }
 function Finish-Run {
