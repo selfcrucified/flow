@@ -9,9 +9,28 @@ function Get-FlowEventCategory($event) {
     if ($provider -eq 'Application Error' -and $id -eq 1000) { return 'Сбой приложения' }
     if ($provider -eq 'Application Hang' -and $id -eq 1002) { return 'Зависание приложения' }
     if ($provider -eq 'Windows Error Reporting' -and $id -eq 1001) { return 'Отчёт Windows об ошибке' }
+    if ($provider -match 'WindowsUpdateClient') { return 'Обновления Windows' }
+    if ($provider -match 'Windows Firewall With Advanced Security') { return 'Брандмауэр Windows' }
+    if ($provider -eq 'Microsoft-Windows-DistributedCOM') { return 'DCOM' }
+    if ($provider -eq '.NET Runtime') { return '.NET Runtime' }
+    if ($provider -eq 'Microsoft-Windows-HAL') { return 'HAL / оборудование' }
     if ($provider -eq 'Service Control Manager') { return 'Службы Windows' }
     if ($provider -match '^(disk|Ntfs|Microsoft-Windows-Ntfs|storahci|stornvme|storport|Microsoft-Windows-StorPort|volmgr)$') { return 'Диски / файловая система' }
     return 'Прочее'
+}
+function Get-FlowEventMessagePreview($Event) {
+    $message=$null
+    try { $message=[string]$Event.Message } catch {}
+    if ([string]::IsNullOrWhiteSpace($message)) {return 'Сообщение недоступно.'}
+    try {
+        $profile=[Environment]::GetFolderPath('UserProfile')
+        if ($profile) {$message=$message -replace [regex]::Escape($profile),'%USERPROFILE%'}
+    } catch {}
+    $message=$message -replace '[\r\n\t]+',' '
+    $message=$message -replace '\s{2,}',' '
+    $message=$message.Trim()
+    if ($message.Length -gt 300) {$message=$message.Substring(0,297)+'...'}
+    return $message
 }
 function Read-FlowEvents {
     $since = (Get-Date).AddDays(-7)
@@ -53,15 +72,25 @@ function Read-FlowEvents {
     $groups = @($all | Group-Object -Property { Get-FlowEventCategory $_ } | Sort-Object Count -Descending)
     foreach ($g in $groups) { "  $($g.Name): $($g.Count) записей" }
     ''
+    $sourceGroups = @($all | Group-Object -Property { "$($_.ProviderName) | ID $($_.Id)" } | Sort-Object Count -Descending | Select-Object -First 10)
     'Частые источники / ID (до 10):'
-    $all | Group-Object -Property ProviderName,Id | Sort-Object Count -Descending | Select-Object -First 10 | ForEach-Object {
-        "  $($_.Name) | $($_.Count) записей"
+    foreach ($g in $sourceGroups) { "  $($g.Name) | $($g.Count) записей" }
+    ''
+    'Краткие детали частых событий (до 2 примеров на группу, до 6 групп):'
+    foreach ($g in @($sourceGroups | Select-Object -First 6)) {
+        "  $($g.Name) | $($g.Count) записей"
+        foreach ($e in @($g.Group | Sort-Object TimeCreated -Descending | Select-Object -First 2)) {
+            $date = if ($e.TimeCreated) { $e.TimeCreated.ToString('dd.MM.yyyy HH:mm:ss') } else { 'н/д' }
+            $record = if ($null -ne $e.RecordId) { [string]$e.RecordId } else { 'н/д' }
+            "    $date | RecordID $record | $(Get-FlowEventMessagePreview $e)"
+        }
     }
     ''
-    'Последние события (до 15, без содержимого сообщений):'
+    'Последние события (до 15):'
     $all | Sort-Object TimeCreated -Descending | Select-Object -First 15 | ForEach-Object {
         $date = if ($_.TimeCreated) { $_.TimeCreated.ToString('dd.MM.yyyy HH:mm:ss') } else { 'н/д' }
         "  $date | $($_.LogName) | $($_.ProviderName) | ID $($_.Id) | уровень $($_.Level)"
     }
-    'Подробности доступны в штатном «Просмотре событий». Журнал не очищается.'
+    'Сообщения обрезаны до 300 символов; путь профиля пользователя заменяется на %USERPROFILE%. Остальные данные событий могут содержать локальные сведения.'
+    'Журнал не очищается и не экспортируется отдельно.'
 }
