@@ -66,3 +66,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -SnapshotSmokeTest
           if ($LASTEXITCODE -ne 0) { throw "Snapshot smoke test failed: $LASTEXITCODE" }
+      - name: Exercise bounded recursive storage scanner and UI
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -StorageSmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Storage smoke test failed: $LASTEXITCODE" }
