@@ -1,11 +1,11 @@
-﻿# FLOW. Windows 0.5.2
+﻿# FLOW. Windows 0.6.0-preview
 # Local, manual, allowlisted workflows. No installation or automatic execution.
 # Windows PowerShell 5.1, Windows Forms.
 [CmdletBinding()]
 param([switch]$Check, [switch]$SmokeTest, [switch]$MonitorSmokeTest, [switch]$ProcessSmokeTest, [switch]$SnapshotSmokeTest, [switch]$StorageSmokeTest)
 $ErrorActionPreference = 'Stop'
 if ($Check) {
-    Write-Output 'FLOW. Windows 0.5.2 - script parsed.'
+    Write-Output 'FLOW. Windows 0.6.0-preview - script parsed.'
     return
 }
 if ($env:OS -ne 'Windows_NT') { throw 'Windows is required.' }
@@ -372,7 +372,7 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
-$form.Text = 'FLOW. / Windows 0.5.2'
+$form.Text = 'FLOW. / Windows 0.6.0-preview'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1060,690)
 $form.MinimumSize = New-Object Drawing.Size(840,590)
@@ -403,6 +403,7 @@ function New-Label([string]$value) {
 . (Join-Path $PSScriptRoot 'Monitor.ps1')
 . (Join-Path $PSScriptRoot 'Processes.ps1')
 . (Join-Path $PSScriptRoot 'Snapshots.ps1')
+. (Join-Path $PSScriptRoot 'Plans.ps1')
 . (Join-Path $PSScriptRoot 'Storage.ps1')
 if ($StorageSmokeTest) {
     try { Show-FlowDiskScan -Test } finally { $form.Dispose() }
