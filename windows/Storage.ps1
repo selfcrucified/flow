@@ -96,7 +96,32 @@ function Show-FlowDiskScan {
     [void]$mapList.Columns.Add('Доля',90)
     $mapLayout.Controls.Add($mapList,0,2)
     $mapTab.Controls.Add($mapLayout)
-    $tabs.TabPages.AddRange(@($reportTab,$mapTab))
+    $planTab=New-Object Windows.Forms.TabPage
+    $planTab.Text='План (симуляция)';$planTab.BackColor=$bg
+    $planLayout=New-Object Windows.Forms.TableLayoutPanel
+    $planLayout.Dock='Fill';$planLayout.ColumnCount=1;$planLayout.RowCount=4
+    [void]$planLayout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+    foreach ($height in @(42,42,42)) {[void]$planLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height)))}
+    [void]$planLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
+    $planBar=New-Object Windows.Forms.FlowLayoutPanel
+    $planBar.Dock='Fill'
+    $sortPreview=New-Button 'План сортировки' 170
+    $dupPreview=New-Button 'План карантина' 170;$dupPreview.Enabled=$false
+    $planBar.Controls.AddRange(@($sortPreview,$dupPreview))
+    $planLayout.Controls.Add($planBar,0,0)
+    $groupPick=New-Object Windows.Forms.ComboBox
+    $groupPick.Dock='Fill';$groupPick.DropDownStyle='DropDownList'
+    $planLayout.Controls.Add($groupPick,0,1)
+    $keepPick=New-Object Windows.Forms.ComboBox
+    $keepPick.Dock='Fill';$keepPick.DropDownStyle='DropDownList'
+    $planLayout.Controls.Add($keepPick,0,2)
+    $planText=New-Object Windows.Forms.TextBox
+    $planText.Dock='Fill';$planText.Multiline=$true;$planText.ReadOnly=$true;$planText.ScrollBars='Both';$planText.WordWrap=$false
+    $planText.BackColor=$bg;$planText.ForeColor=$fg;$planText.Font=New-Object Drawing.Font('Consolas',10)
+    $planText.Text='Только симуляция. Для карантина сначала найди дубликаты, выбери группу и файл, который нужно оставить.'
+    $planLayout.Controls.Add($planText,0,3)
+    $planTab.Controls.Add($planLayout)
+    $tabs.TabPages.AddRange(@($reportTab,$mapTab,$planTab))
     $layout.Controls.Add($tabs,0,3)
     $status=New-Label 'Только чтение. Лимит времени 180 с; отмена между операциями файловой системы.'
     $status.AutoSize=$false; $status.Dock='Fill'
@@ -164,10 +189,41 @@ function Show-FlowDiskScan {
             if ($parent) {$path.Text=$parent.FullName;$start.PerformClick()}
         } catch {$status.Text=$_.Exception.Message}
     })
+    function Reset-Plan {
+        $groupPick.Items.Clear();$keepPick.Items.Clear();$dupPreview.Enabled=$false
+        $planText.Text='Только симуляция. Для карантина сначала найди дубликаты, выбери группу и файл, который нужно оставить.'
+    }
+    function Load-PlanGroups {
+        Reset-Plan
+        if (-not $state.Result -or -not $state.Mode) {return}
+        foreach ($g in $state.Result.Duplicates) {
+            [void]$groupPick.Items.Add("$($g.Paths.Count) файлов | $(Format-Size $g.Size) | $($g.Hash.Substring(0,12))")
+        }
+    }
+    $groupPick.Add_SelectedIndexChanged({
+        $keepPick.Items.Clear();$dupPreview.Enabled=$false
+        if ($state.Result -and $groupPick.SelectedIndex -ge 0) {
+            foreach ($p in $state.Result.Duplicates[$groupPick.SelectedIndex].Paths) {[void]$keepPick.Items.Add($p)}
+        }
+    })
+    $keepPick.Add_SelectedIndexChanged({$dupPreview.Enabled=(-not $state.Job -and $keepPick.SelectedIndex -ge 0 -and $groupPick.SelectedIndex -ge 0)})
+    $sortPreview.Add_Click({
+        if ($state.Job) {return}
+        try {$planText.Text=@(Get-FlowSortPreview $path.Text) -join $NL} catch {$planText.Text=$_.Exception.Message}
+    })
+    $dupPreview.Add_Click({
+        if ($state.Job -or -not $state.Result -or $groupPick.SelectedIndex -lt 0 -or $keepPick.SelectedIndex -lt 0) {return}
+        try {
+            if ($state.Result.Root -ine $path.Text) {throw 'Папка изменилась. Повтори поиск.'}
+            $g=$state.Result.Duplicates[$groupPick.SelectedIndex]
+            $planText.Text=@(Get-FlowDuplicatePreview $state.Result.Root $g ([string]$keepPick.SelectedItem)) -join $NL
+        } catch {$planText.Text=$_.Exception.Message}
+    })
     function Set-ScanBusy([bool]$busy) {
-        foreach ($c in @($start,$choose,$limit,$duplicates,$up)) {$c.Enabled=-not $busy}
+        foreach ($c in @($start,$choose,$limit,$duplicates,$up,$sortPreview)) {$c.Enabled=-not $busy}
         $stop.Enabled=$busy
         $copy.Enabled=(-not $busy -and $null -ne $state.Result)
+        $dupPreview.Enabled=(-not $busy -and $groupPick.SelectedIndex -ge 0 -and $keepPick.SelectedIndex -ge 0)
     }
     function Show-ScanResult($r) {
         $lines=New-Object 'System.Collections.Generic.List[string]'
@@ -209,6 +265,7 @@ function Show-FlowDiskScan {
         }
         $report.Text=$lines -join [Environment]::NewLine
         Update-ScanMap
+        Load-PlanGroups
         $status.Text="$reason. Ничего не изменено."
     }
     $choose.Add_Click({
@@ -217,7 +274,7 @@ function Show-FlowDiskScan {
         $dlg.Description='Локальная папка или фиксированный диск'
         try {
             if ([IO.Directory]::Exists($path.Text)) {$dlg.SelectedPath=$path.Text}
-            if ($dlg.ShowDialog($win) -eq 'OK') {$path.Text=$dlg.SelectedPath;$state.Result=$null;Clear-ScanMap;$copy.Enabled=$false;$report.Text='Выбрана новая папка. Запусти сканирование.'}
+            if ($dlg.ShowDialog($win) -eq 'OK') {$path.Text=$dlg.SelectedPath;$state.Result=$null;Clear-ScanMap;Reset-Plan;$copy.Enabled=$false;$report.Text='Выбрана новая папка. Запусти сканирование.'}
         } finally {$dlg.Dispose()}
     })
     function Start-StorageScan([bool]$dupes) {
@@ -225,6 +282,7 @@ function Show-FlowDiskScan {
         try {
             $state.Result=$null
             Clear-ScanMap
+            Reset-Plan
             $state.Error=$null
             $state.Mode=$dupes
             $state.Job=[Flow.DiskScan]::Start($path.Text,@(100000,500000,2000000)[$limit.SelectedIndex],180,$dupes)
@@ -279,8 +337,18 @@ function Show-FlowDiskScan {
                 try {
                     $v=$dup.Work.GetAwaiter().GetResult()
                     if ($v.Duplicates.Count -ne 1 -or $v.Duplicates[0].Paths.Count -ne 2 -or $v.Duplicates[0].Size -ne 3 -or $v.HashErrors -ne 0) {throw 'Recursive duplicate test failed.'}
-                    $state.Mode=$true;Show-ScanResult $v
+                    $state.Mode=$true;$state.Result=$v;Show-ScanResult $v
                     if ($report.Text -notmatch 'ДУБЛИКАТЫ' -or $report.Text -notmatch 'copy\.txt') {throw 'Duplicate report failed.'}
+                    $tabs.SelectedTab=$planTab
+                    $sortPreview.PerformClick()
+                    if ($planText.Text -notmatch '_FLOW_Sorted' -or [IO.Directory]::Exists((Join-Path $fixture '_FLOW_Sorted'))) {throw 'Sort preview failed or wrote files.'}
+                    if ($groupPick.Items.Count -ne 1) {throw 'Plan group selection failed.'}
+                    $groupPick.SelectedIndex=0
+                    $keepPick.SelectedIndex=0
+                    $dupPreview.PerformClick()
+                    if ($planText.Text -notmatch 'ОСТАВИТЬ:' -or $planText.Text -notmatch '_FLOW_Quarantine' -or [IO.Directory]::Exists((Join-Path $fixture '_FLOW_Quarantine'))) {throw 'Duplicate preview failed or wrote files.'}
+                    $target=Join-Path $fixture 'a.txt'
+                    if ((Get-FlowPlanTargetStatus $fixture $target) -notmatch 'Конфликт') {throw 'Existing destination was not detected.'}
                 } finally {$dup.Dispose()}
                 $win.Close()
             } elseif ($state.Closing) {$win.Close()}
@@ -309,7 +377,7 @@ function Show-FlowDiskScan {
         if ($Test) {
             if ($state.Error) {throw $state.Error}
             if ($null -eq $state.Result) {throw 'No scan result.'}
-            Write-Output 'FLOW storage passed: recursive scan, bounds, map area, filter, duplicate hashes and unchanged files.'
+            Write-Output 'FLOW storage passed: recursive scan, map, duplicate hashes, preview, collision and unchanged files.'
         }
     } finally {
         $tick.Stop();$tick.Dispose();$tip.Dispose();$win.Dispose()
