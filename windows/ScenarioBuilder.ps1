@@ -37,7 +37,8 @@ function Show-FlowScenarioBuilder {
     $execute.BackColor=$accent
     $conditions=New-Button 'Условия' 100
     $library=New-Button 'Библиотека' 115
-    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$execute,$conditions,$export,$import,$library))
+    $automation=New-Button 'Автоматизация' 140
+    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$execute,$conditions,$export,$import,$library,$automation))
     $layout.Controls.Add($buttons,0,3);$layout.SetColumnSpan($buttons,2)
     $report=New-Object Windows.Forms.TextBox
     $report.Dock='Fill';$report.Multiline=$true;$report.ReadOnly=$true;$report.ScrollBars='Vertical';$report.BackColor=$panel;$report.ForeColor=$fg
@@ -112,6 +113,12 @@ function Show-FlowScenarioBuilder {
                 if ($ids.Count -gt 0 -and [Windows.Forms.MessageBox]::Show($win,'Заменить текущую цепочку выбранной записью?','FLOW.',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2) -ne 'Yes') {return}
                 Import-ScenarioText $request.Json
             }
+        } catch {$report.Text=$_.Exception.Message}
+    })
+    $automation.Add_Click({
+        try {
+            $draft=if ($ids.Count -gt 0) {New-FlowScenarioJson -Catalog $tasks -Steps $ids.ToArray()} else {''}
+            Show-FlowAutomation -Owner $win -ScenarioJson $draft
         } catch {$report.Text=$_.Exception.Message}
     })
     $preview.Add_Click({Show-ScenarioPreview})
