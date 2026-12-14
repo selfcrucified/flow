@@ -1,6 +1,7 @@
 ﻿# FLOW. DiagnosticRunner.ps1
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 100
+$runnerState=@{Worker=$null;Closing=$false;Folder=$null;ModuleRoot=$PSScriptRoot}
 function Set-Busy([bool]$value) {
     $script:busy = $value
     foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor,$processes,$snapshots,$storage,$builder,$overview,$diagnostics,$automation,$dashboard.Refresh)) { $c.Enabled = -not $value }
@@ -8,6 +9,10 @@ function Set-Busy([bool]$value) {
 }
 function Finish-Run {
     $timer.Stop()
+    if ($runnerState.Worker) {
+        Close-FlowDiagnosticWorker $runnerState.Worker
+        $runnerState.Worker=$null
+    }
     $done = if ($script:cancel) { 'Остановлено между шагами' } else { 'Выполнение завершено' }
     Add-Log ''
     Add-Log "[$done] Ошибок: $script:failed. Системные настройки не изменялись."
@@ -19,6 +24,7 @@ function Finish-Run {
     }
     $status.Text = "$done | ошибок: $script:failed"
     Set-Busy $false
+    if ($runnerState.Closing) {$form.Close()}
 }
 function Start-FlowDiagnosticRun {
     param([object[]]$Steps,[string]$Scenario,[switch]$TestConsent)
@@ -40,6 +46,8 @@ function Start-FlowDiagnosticRun {
     }
     # The complete plan is validated before touching queue or history.
     $plan=New-FlowExecutionPlan -Catalog $tasks -Steps $Steps -AllowNetwork:$req.NeedsNetwork -AllowFileContent:$req.NeedsContent -AllowFolder:$req.NeedsFolder
+    $runnerState.Worker=New-FlowDiagnosticWorker
+    $runnerState.Folder=[string]$script:scanPath
     Show-FlowPage 'Diagnostics'
     $script:queue=@($plan.Queue)
     $script:position = 0
@@ -47,6 +55,7 @@ function Start-FlowDiagnosticRun {
     $script:cancel = $false
     $output.Clear()
     $selectedNames = @($script:queue | ForEach-Object { $tasks[$_].Title })
+    if ($script:runHistory.Count -ge 100) {$script:runHistory.RemoveAt(0)}
     [void]$script:runHistory.Add([pscustomobject]@{
         Started=Get-Date; Finished=$null; Scenario=$scenario
         Steps=$script:queue.Count; Errors=0; Result='Выполняется'; TaskNames=$selectedNames
@@ -70,27 +79,39 @@ $run.Add_Click({
 $stop.Add_Click({ $script:cancel = $true; $status.Text='Остановка после текущего шага...' })
 $timer.Add_Tick({
     $timer.Stop()
-    if ($script:cancel -or $script:position -ge $script:queue.Count) { Finish-Run; return }
-    $item = $tasks[$script:queue[$script:position]]
-    $script:position++
-    $status.Text = "Шаг $script:position / $($script:queue.Count): $($item.Title)"
-    $status.Refresh()
-    Add-Log ''
-    Add-Log "[$script:position/$($script:queue.Count)] $($item.Title)"
     try {
-        $lines = @(& $item.Run)
-        if ($lines.Count -eq 0) { Add-Log 'Нет доступных данных.' }
-        foreach ($line in $lines) { Add-Log ([string]$line) }
-    } catch {
-        $script:failed++
-        Add-Log ('ОШИБКА: '+$_.Exception.Message)
-    }
-    $timer.Start()
+        $worker=$runnerState.Worker
+        if ($worker.Pending) {
+            if (-not $worker.Pending.IsCompleted) {return}
+            try {
+                $lines=@(Receive-FlowDiagnosticWorker $worker)
+                if ($lines.Count -eq 0) {Add-Log 'Нет доступных данных.'}
+                foreach ($line in $lines) {Add-Log ([string]$line)}
+            } catch {
+                $script:failed++
+                Add-Log ('ОШИБКА: '+$_.Exception.Message)
+            }
+        }
+        if ($script:cancel -or $script:position -ge $script:queue.Count) {Finish-Run;return}
+        $item=$tasks[$script:queue[$script:position]]
+        $script:position++
+        $status.Text="Шаг $script:position / $($script:queue.Count): $($item.Title)"
+        Add-Log ''
+        Add-Log "[$script:position/$($script:queue.Count)] $($item.Title)"
+        try {Start-FlowDiagnosticWorker $worker $runnerState.ModuleRoot $item.Id $runnerState.Folder}
+        catch {$script:failed++;Add-Log ('ОШИБКА: '+$_.Exception.Message)}
+    } finally {if ($script:busy -and -not $form.IsDisposed) {$timer.Start()}}
 })
 $form.Add_FormClosing({
-    $timer.Stop()
+    param($sender,$e)
+    if ($script:busy) {
+        $e.Cancel=$true
+        $runnerState.Closing=$true
+        $script:cancel=$true
+        $status.Text='Остановка и закрытие после текущего шага...'
+    } else {$timer.Stop()}
 })
-$form.Add_FormClosed({ $timer.Dispose() })
+$form.Add_FormClosed({$timer.Dispose()})
 Add-Log 'Выбери сценарий или отметь собственный набор шагов.'
 Add-Log 'Нажми «Запустить». Внешние запросы и чтение содержимого требуют подтверждения.'
 Add-Log 'FLOW не меняет файлы, службы, сетевые параметры или автозапуск.'
