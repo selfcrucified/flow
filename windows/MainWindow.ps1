@@ -58,7 +58,10 @@ $builder=New-Button 'Конструктор' 140
 $builder.Anchor='Right'
 $titleBar.Controls.Add($builder,5,0)
 $builder.Add_Click({
-    try { Show-FlowScenarioBuilder -Owner $form }
+    try {
+        $request=Show-FlowScenarioBuilder -Owner $form
+        if ($request) {Start-FlowDiagnosticRun -Steps $request.Steps -Scenario 'Пользовательская цепочка'}
+    }
     catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Конструктор') }
 })
 $storage.Add_Click({
