@@ -156,7 +156,8 @@ namespace Flow {
     $foot.Anchor = 'Left'
     $layout.Controls.Add($foot,0,4)
     $layout.SetColumnSpan($foot,2)
-    $state = @{ Pipe=$null; Pending=$null; ResetCpu=$true; Next=[DateTime]::UtcNow; Count=0; Paused=$false; Failure=$null; LastNet=''; LastGpu=$null; LastGpuSource=''; Deadline=[DateTime]::UtcNow.AddSeconds(90); FirstValid=$false; NativeSeen=$false }
+    $sampleClock=[Diagnostics.Stopwatch]::StartNew()
+    $state = @{ Pipe=$null; Pending=$null; ResetCpu=$true; Next=0.0; Generation=0; PendingGeneration=-1; Count=0; Paused=$false; Failure=$null; LastNet=''; LastGpu=$null; LastGpuSource=''; Deadline=[DateTime]::UtcNow.AddSeconds(90); FirstValid=$false; NativeSeen=$false }
     # Worker runs outside the UI thread. Each query is bounded and failure is represented as null.
     $worker = {
         param([bool]$extended,$native,[bool]$resetCpu)
@@ -341,6 +342,7 @@ namespace Flow {
         $state.Paused = -not $state.Paused
         $pause.Text = if ($state.Paused) { 'Продолжить' } else { 'Пауза' }
         $state.ResetCpu = $true
+        $state.Generation++
         if ($state.Paused) { $foot.Text='Пауза · новые измерения не запускаются' }
     })
     $tick.Add_Tick({
@@ -348,26 +350,31 @@ namespace Flow {
             if ($state.Pending -and $state.Pending.IsCompleted) {
                 try {
                     $values = @($state.Pipe.EndInvoke($state.Pending))
-                    if ($values.Count -eq 1) { if (-not $state.Paused) { Set-MonitorSample $values[0] } }
+                    if ($values.Count -eq 1) { if (-not $state.Paused -and $state.PendingGeneration -eq $state.Generation) { Set-MonitorSample $values[0] } }
                     else { $foot.Text='Измерение недоступно; повторная попытка.' }
                 } finally {
                     $state.Pipe.Dispose()
                     $state.Pipe=$null
                     $state.Pending=$null
-                    $state.Next=[DateTime]::UtcNow.AddSeconds(2)
+                    $state.Next=$sampleClock.Elapsed.TotalSeconds+2
                 }
             }
             if ($Test -and $state.Count -ge 2) {
                 if (-not $state.FirstValid -or $cpuCard.Samples.Count -ne 2 -or $ramCard.Series.Points.Count -ne 2 -or $gpuCard.Samples.Count -ne 1) { throw 'Monitor sample/chart assertion failed.' }
+                $pause.PerformClick()
+                if (-not $state.Paused -or $state.Generation -ne 1 -or -not $state.ResetCpu) {throw 'Monitor pause generation failed.'}
+                $pause.PerformClick()
+                if ($state.Paused -or $state.Generation -ne 2) {throw 'Monitor resume generation failed.'}
                 $win.Close()
                 return
             }
             if ($Test -and [DateTime]::UtcNow -gt $state.Deadline) { throw 'Monitor test timed out.' }
-            if (-not $state.Paused -and -not $state.Pending -and [DateTime]::UtcNow -ge $state.Next) {
+            if (-not $state.Paused -and -not $state.Pending -and $sampleClock.Elapsed.TotalSeconds -ge $state.Next) {
                 $state.Pipe=[PowerShell]::Create()
                 $state.Pipe.Runspace = $runspace
                 [void]$state.Pipe.AddScript($worker.ToString()).AddArgument(($state.Count % 3 -eq 0)).AddArgument($native).AddArgument([bool]$state.ResetCpu)
                 $state.ResetCpu=$false
+                $state.PendingGeneration=$state.Generation
                 $state.Pending=$state.Pipe.BeginInvoke()
             }
         } catch {
@@ -377,7 +384,7 @@ namespace Flow {
             else {
                 if ($state.Pipe) { $state.Pipe.Dispose() }
                 $state.Pipe=$null; $state.Pending=$null
-                $state.Next=[DateTime]::UtcNow.AddSeconds(5)
+                $state.Next=$sampleClock.Elapsed.TotalSeconds+5
             }
         }
     })
