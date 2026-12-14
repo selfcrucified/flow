@@ -1,7 +1,7 @@
 name: FLOW Windows CI
 on:
   push:
-    branches: [main]
+    branches: [main, modular-0.7]
     paths:
       - 'windows/**'
       - '.github/workflows/windows-ci.yml'
