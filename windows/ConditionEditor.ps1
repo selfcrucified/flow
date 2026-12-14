@@ -33,7 +33,8 @@ function Show-FlowConditionEditor {
     $evaluate.BackColor=$accent
     $apply=New-Button 'В конструктор' 150;$apply.Enabled=$false
     $copy=New-Button 'Копировать JSON' 145
-    $bar.Controls.AddRange(@($sample,$evaluate,$apply,$copy))
+    $library=New-Button 'Библиотека' 115
+    $bar.Controls.AddRange(@($sample,$evaluate,$apply,$copy,$library))
     $layout.Controls.Add($bar,0,2);$layout.SetColumnSpan($bar,2)
     $foot=New-Label 'Один снимок по кнопке. Ничего не выполняется и не сохраняется. В конструктор передаются выбранные шаги, а не постоянно действующее условие.'
     $foot.AutoSize=$false;$foot.Dock='Fill'
@@ -80,6 +81,17 @@ function Show-FlowConditionEditor {
         }
     })
     $copy.Add_Click({try {[Windows.Forms.Clipboard]::SetText($editor.Text)}catch{$result.Text=$_.Exception.Message}})
+    $library.Add_Click({
+        try {
+            $request=Show-FlowScenarioLibrary -Owner $win -Schema 2 -Draft $editor.Text
+            if ($request) {
+                if ([Windows.Forms.MessageBox]::Show($win,'Заменить текущий JSON выбранной записью?','FLOW.',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2) -eq 'Yes') {
+                    [void](Read-FlowConditionalDefinition -Catalog $tasks -Json $request.Json)
+                    $editor.Text=$request.Json
+                }
+            }
+        } catch {$result.Text=$_.Exception.Message}
+    })
     $editor.Text=$example
     if ($Test) {
         $win.Add_Shown({
