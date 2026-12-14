@@ -11,14 +11,14 @@ permissions:
 jobs:
   windows-test:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Parse Windows PowerShell script
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($file in Get-ChildItem windows -Filter '*.ps1' -File) {
+          foreach ($file in Get-ChildItem windows -File | Where-Object Extension -in @('.ps1','.psm1')) {
             $tokens = $null
             $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
@@ -30,7 +30,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $denied = @('Remove-Item','Move-Item','Set-ItemProperty','New-ItemProperty','Set-Service','Start-Service','Stop-Service','Restart-Service','Set-NetAdapter','Set-NetIPInterface','Set-ExecutionPolicy','Invoke-Expression','Register-ScheduledTask','Invoke-WebRequest','Invoke-RestMethod','Stop-Process','taskkill','sc.exe','Clear-EventLog','Reset-StorageReliabilityCounter','Reset-PhysicalDisk','Set-MpPreference','Add-MpPreference','Remove-MpPreference','Start-MpScan','Remove-MpThreat','Disable-ScheduledTask','Unregister-ScheduledTask')
-          foreach ($file in Get-ChildItem windows -Filter '*.ps1' -File) {
+          foreach ($file in Get-ChildItem windows -File | Where-Object Extension -in @('.ps1','.psm1')) {
             $tokens = $null
             $errors = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
@@ -42,6 +42,12 @@ jobs:
           if ($launcher -notmatch '(?i)-ExecutionPolicy\s+Bypass') { throw 'Launcher must use process-scoped Bypass.' }
           if ($launcher -match '(?i)Set-ExecutionPolicy|\brunas\b|\bschtasks\b|ExecutionPolicy\s+(Unrestricted|RemoteSigned|AllSigned)') { throw 'Unsafe or persistent launcher policy change.' }
           Write-Host 'Command denylist and launcher checks passed.'
+      - name: Test independent scenario core, registry and strict JSON contracts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -File .\windows\FLOW.ps1 -CoreSmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Core tests failed: $LASTEXITCODE" }
       - name: Exercise real WinForms window and fifteen diagnostics
         shell: powershell
         run: |
@@ -72,3 +78,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -StorageSmokeTest
           if ($LASTEXITCODE -ne 0) { throw "Storage smoke test failed: $LASTEXITCODE" }
+      - name: Exercise scenario builder, ordering and simulation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -ScenarioSmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Builder tests failed: $LASTEXITCODE" }
