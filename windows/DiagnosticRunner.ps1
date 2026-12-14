@@ -20,30 +20,32 @@ function Finish-Run {
     $status.Text = "$done | ошибок: $script:failed"
     Set-Busy $false
 }
-$run.Add_Click({
-    if ($script:busy) { return }
-    $script:queue = @($checks.CheckedIndices | ForEach-Object { [int]$_ } | Sort-Object)
-    if ($script:queue.Count -eq 0) { $status.Text='Выберите хотя бы один шаг.'; return }
-    $folderTasksSelected = @($script:queue | Where-Object { $tasks[$_].RequiresFolder }).Count -gt 0
-    if ($folderTasksSelected -and (Test-IsRootPath $script:scanPath)) {
-        $answer = [Windows.Forms.MessageBox]::Show(
-            $form,
-            'Выбран корень диска. FLOW проверит только файлы непосредственно в корне, без вложенных папок. Системные и служебные файлы будут пропущены. Продолжить?',
-            'FLOW. / предупреждение',
-            [Windows.Forms.MessageBoxButtons]::YesNo,
-            [Windows.Forms.MessageBoxIcon]::Warning
-        )
-        if ($answer -ne [Windows.Forms.DialogResult]::Yes) {
-            $status.Text = 'Запуск анализа папки отменён.'
-            return
+function Start-FlowDiagnosticRun {
+    param([object[]]$Steps,[string]$Scenario,[switch]$TestConsent)
+    if ($script:busy) {return}
+    if ($TestConsent -and -not $SmokeTest -and -not $ScenarioRunSmokeTest) {throw 'Test consent is available only in CI test mode.'}
+    $req=Get-FlowExecutionRequirements -Catalog $tasks -Steps $Steps
+    $needsConsent=$req.NeedsNetwork -or $req.NeedsContent -or $req.NeedsFolder
+    if ($needsConsent -and -not $TestConsent) {
+        $message=@("Сценарий: $Scenario | шагов: $($req.Steps.Count)")
+        if ($req.NeedsNetwork) {$message+='DNS example.com и TCP 1.1.1.1:443: исходящие тестовые запросы.'}
+        if ($req.NeedsContent) {$message+='Чтение содержимого файлов для хеширования и локальной проверки подписей. Файлы не отправляются.'}
+        if ($req.NeedsFolder) {
+            $message+="Папка анализа: $script:scanPath (только верхний уровень)."
+            if (Test-IsRootPath $script:scanPath) {$message+='Выбран корень диска, а не весь диск рекурсивно.'}
         }
+        $message+='Ничего не удаляется, не перемещается и не изменяется. Разрешить этот запуск?'
+        $answer=[Windows.Forms.MessageBox]::Show($form,($message -join $NL),'FLOW. / подтверждение',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2)
+        if ($answer -ne [Windows.Forms.DialogResult]::Yes) {$status.Text='Запуск отменён. Ни один шаг не выполнен.';return}
     }
+    # The complete plan is validated before touching queue or history.
+    $plan=New-FlowExecutionPlan -Catalog $tasks -Steps $Steps -AllowNetwork:$req.NeedsNetwork -AllowFileContent:$req.NeedsContent -AllowFolder:$req.NeedsFolder
+    $script:queue=@($plan.Queue)
     $script:position = 0
     $script:failed = 0
     $script:cancel = $false
     $output.Clear()
     $selectedNames = @($script:queue | ForEach-Object { $tasks[$_].Title })
-    $scenario = if ($preset.SelectedIndex -ge 0 -and $preset.SelectedIndex -lt $flowPresets.Count) { [string]$preset.SelectedItem } else { 'Свой набор' }
     [void]$script:runHistory.Add([pscustomobject]@{
         Started=Get-Date; Finished=$null; Scenario=$scenario
         Steps=$script:queue.Count; Errors=0; Result='Выполняется'; TaskNames=$selectedNames
@@ -51,8 +53,18 @@ $run.Add_Click({
     $script:currentHistory = $script:runHistory.Count - 1
     Add-Log ("FLOW. / Windows $script:FlowVersion / "+(Get-Date -Format 'dd.MM.yyyy HH:mm:ss'))
     Add-Log 'Режим чтения. Отчёт остаётся локально до явного сохранения или копирования.'
+    Add-Log "Сценарий: $Scenario | шагов: $($script:queue.Count)"
+    Add-Log 'При ошибке отдельного шага выполнение продолжается; остановка между шагами.'
     Set-Busy $true
     $timer.Start()
+}
+$run.Add_Click({
+    if ($script:busy) {return}
+    $selected=@($checks.CheckedIndices | ForEach-Object {$tasks[[int]$_].Id})
+    if ($selected.Count -eq 0) {$status.Text='Выберите хотя бы один шаг.';return}
+    $scenario=if ($preset.SelectedIndex -ge 0 -and $preset.SelectedIndex -lt $flowPresets.Count) {[string]$preset.SelectedItem} else {'Свой набор'}
+    try {Start-FlowDiagnosticRun -Steps $selected -Scenario $scenario -TestConsent:$SmokeTest}
+    catch {$status.Text=$_.Exception.Message}
 })
 $stop.Add_Click({ $script:cancel = $true; $status.Text='Остановка после текущего шага...' })
 $timer.Add_Tick({
@@ -79,5 +91,5 @@ $form.Add_FormClosing({
 })
 $form.Add_FormClosed({ $timer.Dispose() })
 Add-Log 'Выбери сценарий или отметь собственный набор шагов.'
-Add-Log 'Нажми «Запустить». Все проверки выполняются локально.'
+Add-Log 'Нажми «Запустить». Внешние запросы и чтение содержимого требуют подтверждения.'
 Add-Log 'FLOW не меняет файлы, службы, сетевые параметры или автозапуск.'
