@@ -6,6 +6,9 @@ function New-Button([string]$label,[int]$width) {
     $b.Height = 34
     $b.FlatStyle = 'Flat'
     $b.FlatAppearance.BorderSize = 0
+    $b.FlatAppearance.MouseOverBackColor = $hover
+    $b.FlatAppearance.MouseDownBackColor = $pressed
+    $b.UseVisualStyleBackColor = $false
     $b.BackColor = $panel
     $b.ForeColor = $fg
     $b.Margin = New-Object Windows.Forms.Padding(3)
