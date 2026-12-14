@@ -1,13 +1,14 @@
-﻿# FLOW. Windows 0.7.0-preview — composition root.
+﻿# FLOW. Windows 0.7.1-preview — composition root.
 # Only bundled, explicitly named modules are loaded. Windows PowerShell 5.1.
 [CmdletBinding()]
 param([switch]$Check,[switch]$CoreSmokeTest,[switch]$SmokeTest,[switch]$MonitorSmokeTest,[switch]$ProcessSmokeTest,[switch]$SnapshotSmokeTest,[switch]$StorageSmokeTest,[switch]$ScenarioSmokeTest)
 $ErrorActionPreference='Stop'
-$script:FlowVersion='0.7.0-preview'
+$script:FlowVersion='0.7.1-preview'
 if ($Check) {Write-Output "FLOW. Windows $script:FlowVersion - script parsed.";return}
 Import-Module (Join-Path $PSScriptRoot 'ScenarioCore.psm1') -Scope Local -Force -ErrorAction Stop
+Import-Module (Join-Path $PSScriptRoot 'ScenarioExecution.psm1') -Scope Local -ErrorAction Stop
 . (Join-Path $PSScriptRoot 'ActionRegistry.ps1')
-if ($CoreSmokeTest) {. (Join-Path $PSScriptRoot 'ScenarioCore.Tests.ps1');return}
+if ($CoreSmokeTest) {. (Join-Path $PSScriptRoot 'ScenarioCore.Tests.ps1'); . (Join-Path $PSScriptRoot 'ScenarioExecution.Tests.ps1');return}
 if ($env:OS -ne 'Windows_NT') {throw 'Windows is required.'}
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
