@@ -10,80 +10,31 @@ $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
 $form.Text = "FLOW. / Windows $script:FlowVersion"
 $form.StartPosition = 'CenterScreen'
-$form.Size = New-Object Drawing.Size(1060,690)
-$form.MinimumSize = New-Object Drawing.Size(960,590)
+$form.Size = New-Object Drawing.Size(1260,760)
+$form.MinimumSize = New-Object Drawing.Size(1100,650)
 $form.BackColor = $bg
 $form.ForeColor = $fg
 $form.Font = New-Object Drawing.Font('Segoe UI',10)
 $form.AutoScaleMode = 'Dpi'
+. (Join-Path $PSScriptRoot 'Navigation.ps1')
 $root = New-Object Windows.Forms.TableLayoutPanel
 $root.Dock = 'Fill'
 $root.Padding = New-Object Windows.Forms.Padding(12)
 $root.ColumnCount = 1
 $root.RowCount = 4
 [void]$root.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-foreach ($h in @(46,45)) { [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
+foreach ($h in @(46,80)) { [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
 [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
 [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',36)))
-$form.Controls.Add($root)
-$title = New-Label 'FLOW.'
-$title.Font = New-Object Drawing.Font('Segoe UI',18)
+$workspace.Controls.Add($root)
+$title = New-Label 'Диагностика'
+$title.Font = New-Object Drawing.Font('Segoe UI',21)
 $title.ForeColor = $fg
 $title.Anchor = 'Left'
-$titleBar = New-Object Windows.Forms.TableLayoutPanel
-$titleBar.Dock = 'Fill'
-$titleBar.ColumnCount = 6
-$titleBar.RowCount = 1
-[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',160)))
-[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',140)))
-[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',130)))
-[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',115)))
-[void]$titleBar.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',150)))
-$titleBar.Controls.Add($title,0,0)
-$monitor = New-Button 'Мониторинг' 150
-$monitor.BackColor = $accent
-$monitor.Anchor = 'Right'
-$titleBar.Controls.Add($monitor,1,0)
-$processes = New-Button 'Процессы' 130
-$processes.Anchor = 'Right'
-$titleBar.Controls.Add($processes,2,0)
-$snapshots = New-Button 'Снимки' 120
-$snapshots.Anchor = 'Right'
-$titleBar.Controls.Add($snapshots,3,0)
-$storage = New-Button 'Файлы' 105
-$storage.Anchor = 'Right'
-$titleBar.Controls.Add($storage,4,0)
-$builder=New-Button 'Конструктор' 140
-$builder.Anchor='Right'
-$titleBar.Controls.Add($builder,5,0)
-$builder.Add_Click({
-    try {
-        $request=Show-FlowScenarioBuilder -Owner $form
-        if ($request) {Start-FlowDiagnosticRun -Steps $request.Steps -Scenario 'Пользовательская цепочка'}
-    }
-    catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Конструктор') }
-})
-$storage.Add_Click({
-    try { Show-FlowDiskScan -Owner $form }
-    catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Файлы') }
-})
-$snapshots.Add_Click({
-    try { Show-FlowSnapshots -Owner $form }
-    catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Снимки') }
-})
-$processes.Add_Click({
-    try { Show-FlowProcesses -Owner $form }
-    catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Процессы') }
-})
-$root.Controls.Add($titleBar,0,0)
-$monitor.Add_Click({
-    try { Show-FlowMonitor -Owner $form }
-    catch { [void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Мониторинг') }
-})
+$root.Controls.Add($title,0,0)
 $bar = New-Object Windows.Forms.FlowLayoutPanel
 $bar.Dock = 'Fill'
-$bar.WrapContents = $false
+$bar.WrapContents = $true
 $run = New-Button 'Запустить' 120
 $run.BackColor = $accent
 $stop = New-Button 'Остановить' 115
@@ -99,7 +50,7 @@ $body = New-Object Windows.Forms.TableLayoutPanel
 $body.Dock = 'Fill'
 $body.ColumnCount = 2
 $body.RowCount = 1
-[void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',300)))
+[void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',285)))
 [void]$body.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
 [void]$body.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
 $root.Controls.Add($body,0,2)
@@ -242,3 +193,5 @@ $history.Add_Click({
     }
     [void][Windows.Forms.MessageBox]::Show($form,($lines -join $NL), 'История запусков (текущий сеанс)')
 })
+
+Show-FlowPage 'Overview'
