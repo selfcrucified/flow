@@ -35,7 +35,8 @@ function Show-FlowScenarioBuilder {
     $import=New-Button 'Вставить JSON' 135
     $execute=New-Button 'Запустить' 115
     $execute.BackColor=$accent
-    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$execute,$export,$import))
+    $conditions=New-Button 'Условия' 100
+    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$execute,$conditions,$export,$import))
     $layout.Controls.Add($buttons,0,3);$layout.SetColumnSpan($buttons,2)
     $report=New-Object Windows.Forms.TextBox
     $report.Dock='Fill';$report.Multiline=$true;$report.ReadOnly=$true;$report.ScrollBars='Vertical';$report.BackColor=$panel;$report.ForeColor=$fg
@@ -90,6 +91,18 @@ function Show-FlowScenarioBuilder {
     $remove.Add_Click({$i=$sequence.SelectedIndex;if ($i -ge 0) {$ids.RemoveAt($i);Refresh-ScenarioList ([Math]::Min($i,$ids.Count-1))}})
     $up.Add_Click({Move-ScenarioItem -1})
     $down.Add_Click({Move-ScenarioItem 1})
+    $conditions.Add_Click({
+        try {
+            $request=Show-FlowConditionEditor -Owner $win
+            if ($request) {
+                if ($ids.Count -gt 0 -and [Windows.Forms.MessageBox]::Show($win,'Заменить текущую цепочку выбранной ветвью?','FLOW.',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2) -ne 'Yes') {return}
+                $ids.Clear()
+                foreach ($id in $request.Steps) {$ids.Add([string]$id)}
+                Refresh-ScenarioList 0
+                $report.Text='Ветка выбрана по снимку. Теперь можно проверить порядок и запустить цепочку с обычным подтверждением. Условия повторно не вычисляются.'
+            }
+        } catch {$report.Text=$_.Exception.Message}
+    })
     $preview.Add_Click({Show-ScenarioPreview})
     $execute.Add_Click({
         try {
