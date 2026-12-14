@@ -64,7 +64,19 @@ if ($SmokeTest) {
         if ($checks.CheckedIndices.Count -ne $tasks.Count) { throw 'Full preset did not select every task.' }
         $form.Add_Shown({
             try {
+                if ($script:flowPage -ne 'Overview' -or -not $dashboard.Page.Visible -or $root.Visible -or $dashboard.Values.Cpu.Text -ne 'н/д') {throw 'Dashboard startup state failed.'}
+                $sample=[pscustomobject]@{Utc='fixture';Cpu=35;RamUsed=95;RamTotal=100;Disks=@([pscustomobject]@{Drive='C:\';Free=5;Total=100});Tunnel='Running';Zapret='Running'}
+                Update-FlowDashboard $dashboard $sample
+                if ($dashboard.Values.Cpu.Text -notmatch '35' -or $dashboard.Values.Ram.Text -notmatch '95' -or $dashboard.Values.Disk.Text -notmatch '5' -or $dashboard.Details.Text -notmatch 'менее 10%' -or $dashboard.Details.Text -notmatch 'Возможен конфликт') {throw 'Dashboard fixture values failed.'}
+                $missing=Get-FlowDashboardView ([pscustomobject]@{Utc='fixture';Cpu=$null;RamUsed=$null;RamTotal=$null;Disks=@();Tunnel=$null;Zapret=$null})
+                if ($missing.Cpu -ne 'н/д' -or $missing.Notes -notmatch 'неполная') {throw 'Dashboard missing values failed.'}
+                $diagnostics.PerformClick()
+                if ($script:flowPage -ne 'Diagnostics' -or -not $root.Visible -or $dashboard.Page.Visible) {throw 'Navigation to diagnostics failed.'}
+                $overview.PerformClick()
+                if ($script:flowPage -ne 'Overview' -or -not $dashboard.Page.Visible -or $root.Visible) {throw 'Navigation back failed.'}
+                $diagnostics.PerformClick()
                 $run.PerformClick()
+                if ($overview.Enabled -or $automation.Enabled -or $dashboard.Refresh.Enabled) {throw 'Busy navigation was not disabled.'}
                 if (-not $script:busy) { throw 'Run button did not start the workflow.' }
                 $script:smokeRan = $true
                 $watch.Start()
@@ -81,6 +93,7 @@ if ($SmokeTest) {
             }
             if (-not $script:busy) {
                 try {
+                    if (-not $overview.Enabled -or -not $automation.Enabled) {throw 'Navigation was not restored.'}
                     if ($script:failed -ne 0) { throw "Diagnostic failures: $script:failed" }
                     if ($script:position -ne $tasks.Count) { throw 'Not all steps executed.' }
                     if ($output.Text -notmatch 'example\.txt' -or $output.Text -notmatch 'example\.png') { throw 'Missing fixture files in report.' }
@@ -105,7 +118,7 @@ if ($SmokeTest) {
         Write-Output $output.Text
         if (-not $script:smokeRan) { throw 'UI did not start the test.' }
         if ($script:smokeError) { throw $script:smokeError }
-        Write-Output 'FLOW smoke test passed: UI + all 15 tasks + network and local evidence checks.'
+        Write-Output 'FLOW smoke test passed: dashboard, navigation, all 15 tasks and local evidence checks.'
     } finally {
         $watch.Stop()
         $watch.Dispose()
