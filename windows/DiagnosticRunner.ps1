@@ -3,7 +3,7 @@ $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 100
 function Set-Busy([bool]$value) {
     $script:busy = $value
-    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor,$processes,$snapshots,$storage,$builder)) { $c.Enabled = -not $value }
+    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor,$processes,$snapshots,$storage,$builder,$overview,$diagnostics,$automation,$dashboard.Refresh)) { $c.Enabled = -not $value }
     $stop.Enabled = $value
 }
 function Finish-Run {
@@ -40,6 +40,7 @@ function Start-FlowDiagnosticRun {
     }
     # The complete plan is validated before touching queue or history.
     $plan=New-FlowExecutionPlan -Catalog $tasks -Steps $Steps -AllowNetwork:$req.NeedsNetwork -AllowFileContent:$req.NeedsContent -AllowFolder:$req.NeedsFolder
+    Show-FlowPage 'Diagnostics'
     $script:queue=@($plan.Queue)
     $script:position = 0
     $script:failed = 0
