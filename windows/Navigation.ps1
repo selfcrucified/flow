@@ -1,0 +1,91 @@
+﻿# FLOW. Main shell and page navigation. Existing specialist windows retain their lifecycles.
+$shell=New-Object Windows.Forms.TableLayoutPanel
+$shell.Dock='Fill';$shell.ColumnCount=2;$shell.RowCount=1
+$shell.Padding=New-Object Windows.Forms.Padding(8)
+[void]$shell.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Absolute',184)))
+[void]$shell.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
+[void]$shell.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
+$form.Controls.Add($shell)
+$nav=New-Object Windows.Forms.FlowLayoutPanel
+$nav.Dock='Fill';$nav.FlowDirection='TopDown';$nav.WrapContents=$false;$nav.AutoScroll=$true
+$nav.BackColor=$panel;$nav.Padding=New-Object Windows.Forms.Padding(8)
+$shell.Controls.Add($nav,0,0)
+$workspace=New-Object Windows.Forms.Panel
+$workspace.Dock='Fill';$workspace.BackColor=$bg
+$shell.Controls.Add($workspace,1,0)
+$brand=New-Label 'FLOW.'
+$brand.Font=New-Object Drawing.Font('Segoe UI',22);$brand.ForeColor=$fg
+$nav.Controls.Add($brand)
+$versionLabel=New-Label $script:FlowVersion
+$nav.Controls.Add($versionLabel)
+$nav.Controls.Add((New-Label '  РАБОЧЕЕ ПРОСТРАНСТВО'))
+function New-FlowNavButton([string]$text) {
+    $b=New-Button $text 150
+    $b.Height=36;$b.TextAlign='MiddleLeft'
+    $b.Padding=New-Object Windows.Forms.Padding(10,0,0,0)
+    $b.BackColor=$panel
+    $nav.Controls.Add($b)
+    return $b
+}
+$overview=New-FlowNavButton 'Обзор'
+$diagnostics=New-FlowNavButton 'Диагностика'
+$monitor=New-FlowNavButton 'Мониторинг'
+$processes=New-FlowNavButton 'Процессы'
+$snapshots=New-FlowNavButton 'Снимки'
+$storage=New-FlowNavButton 'Файлы'
+$nav.Controls.Add((New-Label '  СЦЕНАРИИ'))
+$builder=New-FlowNavButton 'Конструктор'
+$automation=New-FlowNavButton 'Автоматизация'
+$nav.Controls.Add((New-Label '  Режим чтения'))
+$dashboard=New-FlowDashboard
+$workspace.Controls.Add($dashboard.Page)
+$script:flowPage='Overview'
+function Show-FlowPage([string]$Page) {
+    if ($Page -notin @('Overview','Diagnostics')) {throw 'Unknown FLOW page.'}
+    $script:flowPage=$Page
+    $dashboard.Page.Visible=($Page -eq 'Overview')
+    $root.Visible=($Page -eq 'Diagnostics')
+    if ($Page -eq 'Overview') {$dashboard.Page.BringToFront()} else {$root.BringToFront()}
+    $overview.BackColor=if ($Page -eq 'Overview') {$accent} else {$panel}
+    $diagnostics.BackColor=if ($Page -eq 'Diagnostics') {$accent} else {$panel}
+}
+$overview.Add_Click({if (-not $script:busy) {Show-FlowPage 'Overview'}})
+$diagnostics.Add_Click({if (-not $script:busy) {Show-FlowPage 'Diagnostics'}})
+$dashboard.Refresh.Add_Click({
+    if ($script:busy) {return}
+    $dashboard.Refresh.Enabled=$false
+    try {
+        $dashboard.Stamp.Text='Получение локального снимка...';$dashboard.Stamp.Refresh()
+        Update-FlowDashboard $dashboard (Get-FlowSnapshot)
+    } catch {
+        foreach ($v in $dashboard.Values.Values) {$v.Text='н/д'}
+        $dashboard.Stamp.Text='Снимок недоступен.'
+        $dashboard.Details.Text=$_.Exception.Message
+    } finally {$dashboard.Refresh.Enabled=$true}
+})
+$builder.Add_Click({
+    try {
+        $request=Show-FlowScenarioBuilder -Owner $form
+        if ($request) {Start-FlowDiagnosticRun -Steps $request.Steps -Scenario 'Пользовательская цепочка'}
+    } catch {[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Конструктор')}
+})
+$automation.Add_Click({
+    try {Show-FlowAutomation -Owner $form}
+    catch {[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Автоматизация')}
+})
+$storage.Add_Click({
+    try {Show-FlowDiskScan -Owner $form}
+    catch {[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Файлы')}
+})
+$snapshots.Add_Click({
+    try {Show-FlowSnapshots -Owner $form}
+    catch {[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Снимки')}
+})
+$processes.Add_Click({
+    try {Show-FlowProcesses -Owner $form}
+    catch {[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Процессы')}
+})
+$monitor.Add_Click({
+    try {Show-FlowMonitor -Owner $form}
+    catch {[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW. / Мониторинг')}
+})
