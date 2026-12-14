@@ -1,9 +1,9 @@
-﻿# FLOW. Windows 0.8.0-preview — composition root.
+﻿# FLOW. Windows 0.9.0-preview — composition root.
 # Only bundled, explicitly named modules are loaded. Windows PowerShell 5.1.
 [CmdletBinding()]
 param([switch]$Check,[switch]$CoreSmokeTest,[switch]$SmokeTest,[switch]$MonitorSmokeTest,[switch]$ProcessSmokeTest,[switch]$SnapshotSmokeTest,[switch]$StorageSmokeTest,[switch]$ScenarioSmokeTest,[switch]$ScenarioRunSmokeTest,[switch]$ConditionSmokeTest,[switch]$LibrarySmokeTest,[switch]$AutomationSmokeTest)
 $ErrorActionPreference='Stop'
-$script:FlowVersion='0.8.0-preview'
+$script:FlowVersion='0.9.0-preview'
 if ($Check) {Write-Output "FLOW. Windows $script:FlowVersion - script parsed.";return}
 Import-Module (Join-Path $PSScriptRoot 'ScenarioCore.psm1') -Scope Local -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'ScenarioExecution.psm1') -Scope Local -ErrorAction Stop
@@ -18,7 +18,7 @@ Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $NL=[Environment]::NewLine
 # Legacy collectors share the application script scope until migrated to isolated modules.
-foreach ($module in @('Theme.ps1','Common.ps1','SystemReports.ps1','NetworkReports.ps1','FolderReports.ps1','Events.ps1','Hardware.ps1','Security.ps1','Evidence.ps1','Network.ps1','UiCommon.ps1','Monitor.ps1','Processes.ps1','Snapshots.ps1','ConditionFacts.ps1','ConditionEditor.ps1','ScenarioLibraryUi.ps1','AutomationUi.ps1','Plans.ps1','Storage.ps1','ScenarioBuilder.ps1')) {
+foreach ($module in @('Theme.ps1','Common.ps1','SystemReports.ps1','NetworkReports.ps1','FolderReports.ps1','Events.ps1','Hardware.ps1','Security.ps1','Evidence.ps1','Network.ps1','UiCommon.ps1','Monitor.ps1','Processes.ps1','Snapshots.ps1','ConditionFacts.ps1','ConditionEditor.ps1','ScenarioLibraryUi.ps1','AutomationUi.ps1','Dashboard.ps1','Plans.ps1','Storage.ps1','ScenarioBuilder.ps1')) {
     . (Join-Path $PSScriptRoot $module)
 }
 if ($StorageSmokeTest) {Show-FlowDiskScan -Test;return}
