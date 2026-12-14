@@ -1,9 +1,9 @@
-﻿# FLOW. Windows 0.9.0-preview — composition root.
+﻿# FLOW. Windows 0.9.1-preview — composition root.
 # Only bundled, explicitly named modules are loaded. Windows PowerShell 5.1.
 [CmdletBinding()]
 param([switch]$Check,[switch]$CoreSmokeTest,[switch]$SmokeTest,[switch]$MonitorSmokeTest,[switch]$ProcessSmokeTest,[switch]$SnapshotSmokeTest,[switch]$StorageSmokeTest,[switch]$ScenarioSmokeTest,[switch]$ScenarioRunSmokeTest,[switch]$ConditionSmokeTest,[switch]$LibrarySmokeTest,[switch]$AutomationSmokeTest)
 $ErrorActionPreference='Stop'
-$script:FlowVersion='0.9.0-preview'
+$script:FlowVersion='0.9.1-preview'
 if ($Check) {Write-Output "FLOW. Windows $script:FlowVersion - script parsed.";return}
 Import-Module (Join-Path $PSScriptRoot 'ScenarioCore.psm1') -Scope Local -Force -ErrorAction Stop
 Import-Module (Join-Path $PSScriptRoot 'ScenarioExecution.psm1') -Scope Local -ErrorAction Stop
@@ -30,6 +30,7 @@ if ($LibrarySmokeTest) {Show-FlowScenarioLibrary -Test;return}
 if ($ConditionSmokeTest) {Show-FlowConditionEditor -Test;return}
 if ($ScenarioSmokeTest) {Show-FlowScenarioBuilder -Test;return}
 . (Join-Path $PSScriptRoot 'MainWindow.ps1')
+. (Join-Path $PSScriptRoot 'DiagnosticWorker.ps1')
 . (Join-Path $PSScriptRoot 'DiagnosticRunner.ps1')
 if ($ScenarioRunSmokeTest) {. (Join-Path $PSScriptRoot 'ScenarioRun.Tests.ps1');return}
 if ($SmokeTest) {. (Join-Path $PSScriptRoot 'MainWindow.Tests.ps1');return}
