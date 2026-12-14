@@ -1,7 +1,7 @@
 name: FLOW Windows CI
 on:
   push:
-    branches: [main, modular-0.7, scenario-0.7.1, conditions-0.7.2, library-0.7.3]
+    branches: [main, modular-0.7, scenario-0.7.1, conditions-0.7.2, library-0.7.3, automation-0.8.0]
     paths:
       - 'windows/**'
       - '.github/workflows/windows-ci.yml'
@@ -102,3 +102,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -LibrarySmokeTest
           if ($LASTEXITCODE -ne 0) { throw "Library UI test failed: $LASTEXITCODE" }
+      - name: Exercise virtual automation simulation UI and reset behavior
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -AutomationSmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Automation UI test failed: $LASTEXITCODE" }
