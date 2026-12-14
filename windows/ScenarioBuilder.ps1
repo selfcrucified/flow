@@ -1,20 +1,20 @@
-﻿# FLOW. Scenario editor. This window only creates and validates plans; it never invokes diagnostic actions.
+﻿# FLOW. Scenario editor. Returns validated IDs to the main runner; never invokes collectors itself.
 function Show-FlowScenarioBuilder {
     param([Windows.Forms.Form]$Owner,[switch]$Test)
     $win=New-Object Windows.Forms.Form
     $win.Text="FLOW. / Конструктор $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1050,680)
-    $win.MinimumSize=New-Object Drawing.Size(820,520)
+    $win.MinimumSize=New-Object Drawing.Size(900,540)
     $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=New-Object Drawing.Font('Segoe UI',10)
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.ColumnCount=2;$layout.RowCount=5
     foreach ($w in @(45,55)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}
     foreach ($h in @(34,28)) {[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h)))}
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',65)))
-    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)))
+    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',80)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',35)))
     $win.Controls.Add($layout)
-    $head=New-Label 'FLOW. / SCENARIOS · СИМУЛЯЦИЯ'
+    $head=New-Label 'FLOW. / SCENARIOS'
     $head.Font=New-Object Drawing.Font('Segoe UI',16);$head.ForeColor=$fg
     $layout.Controls.Add($head,0,0);$layout.SetColumnSpan($head,2)
     $layout.Controls.Add((New-Label 'ДОСТУПНЫЕ ДЕЙСТВИЯ'),0,1)
@@ -25,22 +25,24 @@ function Show-FlowScenarioBuilder {
     foreach ($a in $tasks) {[void]$catalog.Items.Add($a.Title)}
     $layout.Controls.Add($catalog,0,2);$layout.Controls.Add($sequence,1,2)
     $buttons=New-Object Windows.Forms.FlowLayoutPanel
-    $buttons.Dock='Fill';$buttons.WrapContents=$false
+    $buttons.Dock='Fill';$buttons.WrapContents=$true
     $add=New-Button 'Добавить' 95
     $remove=New-Button 'Убрать' 80
     $up=New-Button 'Вверх' 72
     $down=New-Button 'Вниз' 72
-    $preview=New-Button 'Симуляция' 105;$preview.BackColor=$accent
+    $preview=New-Button 'Симуляция' 105;$preview.BackColor=$panel
     $export=New-Button 'Копировать JSON' 145
     $import=New-Button 'Вставить JSON' 135
-    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$export,$import))
+    $execute=New-Button 'Запустить' 115
+    $execute.BackColor=$accent
+    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$execute,$export,$import))
     $layout.Controls.Add($buttons,0,3);$layout.SetColumnSpan($buttons,2)
     $report=New-Object Windows.Forms.TextBox
     $report.Dock='Fill';$report.Multiline=$true;$report.ReadOnly=$true;$report.ScrollBars='Vertical';$report.BackColor=$panel;$report.ForeColor=$fg
     $report.Text='Добавь действия и задай порядок. Симуляция только показывает план. Никаких запросов, чтения файлов или изменений системы.'
     $layout.Controls.Add($report,0,4);$layout.SetColumnSpan($report,2)
     $ids=New-Object 'System.Collections.Generic.List[string]'
-    $state=@{Error=$null;Passed=$false}
+    $state=@{Error=$null;Passed=$false;Request=$null}
     function Refresh-ScenarioList([int]$index=-1) {
         $sequence.Items.Clear()
         foreach ($id in $ids) {
@@ -72,7 +74,7 @@ function Show-FlowScenarioBuilder {
                 $lines+=("$n. $($a.Title) | $risk")
             }
             if (@($plan | Where-Object RequiresFolder).Count -gt 0) {$lines+='Потребуется выбранная пользователем папка.'}
-            $lines+='Исполнение пользовательских цепочек пока отключено.'
+            $lines+='«Запустить» передаст цепочку основному исполнителю; необходимые разрешения будут запрошены отдельно.'
             $report.Text=$lines -join $NL
         } catch {$report.Text=$_.Exception.Message}
     }
@@ -89,6 +91,13 @@ function Show-FlowScenarioBuilder {
     $up.Add_Click({Move-ScenarioItem -1})
     $down.Add_Click({Move-ScenarioItem 1})
     $preview.Add_Click({Show-ScenarioPreview})
+    $execute.Add_Click({
+        try {
+            $plan=@(Resolve-FlowScenario -Catalog $tasks -Steps $ids.ToArray())
+            $state.Request=[pscustomobject]@{Steps=@($plan | ForEach-Object Id)}
+            $win.Close()
+        } catch {$report.Text=$_.Exception.Message}
+    })
     $export.Add_Click({try {[Windows.Forms.Clipboard]::SetText((New-FlowScenarioJson -Catalog $tasks -Steps $ids.ToArray()));$report.Text='JSON скопирован. Это только данные, не скрипт.'}catch{$report.Text=$_.Exception.Message}})
     $import.Add_Click({try {Import-ScenarioText ([Windows.Forms.Clipboard]::GetText())}catch{$report.Text=$_.Exception.Message}})
     if ($Test) {
@@ -105,13 +114,18 @@ function Show-FlowScenarioBuilder {
                 if ($ids.Count -ne 2 -or $sequence.Items.Count -ne 2) {throw 'Builder import failed.'}
                 $remove.PerformClick()
                 if ($ids.Count -ne 1 -or $ids[0] -ne 'system.overview') {throw 'Builder removal failed.'}
+                $catalog.SelectedIndex=0;$add.PerformClick()
+                $catalog.SelectedIndex=3;$add.PerformClick()
+                $up.PerformClick()
                 $state.Passed=$true
+                $execute.PerformClick()
+                if (-not $state.Request -or ($state.Request.Steps -join ',') -ne 'system.overview,system.apps,system.overview') {throw 'Execution handoff lost ordering or repetition.'}
             } catch {$state.Error=$_.Exception.Message}
             $win.Close()
         })
     }
     try {
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
-        if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Builder test not executed.'};Write-Output 'FLOW scenario builder passed: add, reorder, preview, import, removal.'}
+        if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Builder test not executed.'};Write-Output 'FLOW scenario builder passed: add, reorder, preview, import, removal and ordered execution handoff.'} else {if ($state.Request) {$state.Request}}
     } finally {$win.Dispose()}
 }
