@@ -1,7 +1,7 @@
 name: FLOW Windows CI
 on:
   push:
-    branches: [main, modular-0.7]
+    branches: [main, modular-0.7, scenario-0.7.1]
     paths:
       - 'windows/**'
       - '.github/workflows/windows-ci.yml'
@@ -84,3 +84,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -ScenarioSmokeTest
           if ($LASTEXITCODE -ne 0) { throw "Builder tests failed: $LASTEXITCODE" }
+      - name: Exercise custom diagnostic execution and cancellation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File .\windows\FLOW.ps1 -ScenarioRunSmokeTest
+          if ($LASTEXITCODE -ne 0) { throw "Scenario execution test failed: $LASTEXITCODE" }
