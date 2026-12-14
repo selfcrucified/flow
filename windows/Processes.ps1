@@ -6,7 +6,7 @@ function Get-FlowCpuDelta($previous,$current,[double]$elapsed,[int]$logical) {
 function Show-FlowProcesses {
     param([System.Windows.Forms.Form]$Owner,[switch]$Test)
     $win = New-Object Windows.Forms.Form
-    $win.Text = 'FLOW. / Процессы'
+    $win.Text = "FLOW. / Процессы $script:FlowVersion"
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1120,740)
     $win.MinimumSize = New-Object Drawing.Size(820,520)
@@ -81,10 +81,9 @@ function Show-FlowProcesses {
     $foot.AutoSize = $false
     $foot.Dock = 'Fill'
     $layout.Controls.Add($foot,0,4)
-    $state = @{ Previous=@{}; PreviousTime=$null; Rows=@(); Pending=$null; Pipe=$null; Count=0; Paused=$false; Next=[DateTime]::UtcNow; Error=$null; Deadline=[DateTime]::UtcNow.AddSeconds(75); Sort='CPU'; Direction='DESC'; Rendering=$false }
+    $state = @{ Previous=@{}; PreviousTime=$null; Rows=@(); Pending=$null; Pipe=$null; Count=0; Paused=$false; Next=[DateTime]::UtcNow; Error=$null; Deadline=[DateTime]::UtcNow.AddSeconds(75); Sort='CPU'; Direction='DESC'; Rendering=$false; Generation=0; PendingGeneration=-1 }
     $hostPid = $PID
     $logical = [Environment]::ProcessorCount
-    $clock = [Diagnostics.Stopwatch]::StartNew()
     $worker = {
         $rows = New-Object 'System.Collections.Generic.List[object]'
         foreach ($p in [Diagnostics.Process]::GetProcesses()) {
@@ -100,24 +99,29 @@ function Show-FlowProcesses {
             } catch {} finally { $p.Dispose() }
         }
         # Return one envelope even when zero processes were accessible.
-        [pscustomobject]@{ Rows=$rows.ToArray() }
+        [pscustomobject]@{ Rows=$rows.ToArray(); SampleTime=[Diagnostics.Stopwatch]::GetTimestamp()/[double][Diagnostics.Stopwatch]::Frequency }
     }
     function Update-FlowProcessGrid {
         $state.Rendering=$true
         try {
+            $selectedKey=$null;$topKey=$null
+            if ($grid.SelectedRows.Count -eq 1) {$selectedKey=[string]$grid.SelectedRows[0].Cells['Identity'].Value}
+            if ($grid.FirstDisplayedScrollingRowIndex -ge 0) {$topKey=[string]$grid.Rows[$grid.FirstDisplayedScrollingRowIndex].Cells['Identity'].Value}
             $table=New-Object Data.DataTable
-            foreach ($spec in @(@('Name',[string]),@('PID',[int]),@('Count',[int]),@('CPU',[double]),@('Working',[double]),@('Private',[double]))) {
+            foreach ($spec in @(@('Identity',[string]),@('Name',[string]),@('PID',[int]),@('Count',[int]),@('CPU',[double]),@('Working',[double]),@('Private',[double]))) {
                 [void]$table.Columns.Add([string]$spec[0],[type]$spec[1])
             }
             $needle=$filter.Text.Trim()
-            $items=@($state.Rows | Where-Object { -not $needle -or $_.Name.IndexOf($needle,[StringComparison]::OrdinalIgnoreCase) -ge 0 -or [string]$_.Id -eq $needle })
+            $items=@($state.Rows | Where-Object {
+                -not $needle -or $(if ($needle -match '^\d+$') {[string]$_.Id -eq $needle} else {$_.Name.IndexOf($needle,[StringComparison]::OrdinalIgnoreCase) -ge 0})
+            })
             if ($group.Checked) {
                 $items=@($items | Group-Object Name | ForEach-Object {
                     $members=@($_.Group)
                     $cpuKnown=@($members | Where-Object { $null -ne $_.CPU })
                     $workKnown=@($members | Where-Object { $null -ne $_.Working })
                     $privKnown=@($members | Where-Object { $null -ne $_.Private })
-                    [pscustomobject]@{ Name=$_.Name; Id=$null; Count=$members.Count
+                    [pscustomobject]@{ Identity=('group:'+$_.Name); Name=$_.Name; Id=$null; Count=$members.Count
                         CPU=$(if ($cpuKnown.Count -eq $members.Count) { ($cpuKnown | Measure-Object CPU -Sum).Sum } else { $null })
                         Working=$(if ($workKnown.Count -eq $members.Count) { ($workKnown | Measure-Object Working -Sum).Sum } else { $null })
                         Private=$(if ($privKnown.Count -eq $members.Count) { ($privKnown | Measure-Object Private -Sum).Sum } else { $null }) }
@@ -125,6 +129,7 @@ function Show-FlowProcesses {
             }
             foreach ($item in $items) {
                 $row=$table.NewRow()
+                if ($item.Identity) {$row.Identity=[string]$item.Identity}
                 $row.Name=[string]$item.Name
                 if ($null -ne $item.Id) { $row.PID=[int]$item.Id }
                 $row.Count=[int]$item.Count
@@ -137,6 +142,7 @@ function Show-FlowProcesses {
             $table.DefaultView.Sort="$($state.Sort) $($state.Direction)"
             $grid.DataSource=$table
             if ($old -is [Data.DataTable]) { $old.Dispose() }
+            $grid.Columns['Identity'].Visible=$false
             $grid.Columns['Name'].HeaderText='Процесс'
             $grid.Columns['Name'].FillWeight=220
             $grid.Columns['PID'].Visible=-not $group.Checked
@@ -151,10 +157,15 @@ function Show-FlowProcesses {
             foreach ($col in $grid.Columns) { $col.SortMode='Programmatic' }
             $grid.Columns[$state.Sort].HeaderCell.SortGlyphDirection=if ($state.Direction -eq 'ASC') {'Ascending'} else {'Descending'}
             $grid.ClearSelection()
+            foreach ($gridRow in $grid.Rows) {
+                $key=[string]$gridRow.Cells['Identity'].Value
+                if ($selectedKey -and $key -ceq $selectedKey) {$gridRow.Selected=$true}
+                if ($topKey -and $key -ceq $topKey) {try {$grid.FirstDisplayedScrollingRowIndex=$gridRow.Index}catch{}}
+            }
         } finally { $state.Rendering=$false }
     }
     function Accept-FlowProcessSample($envelope) {
-        $now=$clock.Elapsed.TotalSeconds
+        $now=[double]$envelope.SampleTime
         $elapsed=if ($null -ne $state.PreviousTime) { $now-$state.PreviousTime } else { 0 }
         $next=@{}
         $rows=foreach ($r in $envelope.Rows) {
@@ -164,7 +175,7 @@ function Show-FlowProcesses {
                 if ($state.Previous.ContainsKey($key)) { $cpu=Get-FlowCpuDelta $state.Previous[$key] $r.CpuSeconds $elapsed $logical }
                 $next[$key]=$r.CpuSeconds
             }
-            [pscustomobject]@{ Id=$r.Id; Name=$r.Name; CPU=$cpu; Count=1; Working=$r.Working; Private=$r.Private }
+            [pscustomobject]@{ Identity=$key; Id=$r.Id; Name=$r.Name; CPU=$cpu; Count=1; Working=$r.Working; Private=$r.Private }
         }
         $state.Previous=$next
         $state.PreviousTime=$now
@@ -197,6 +208,7 @@ function Show-FlowProcesses {
     })
     $pause.Add_Click({
         $state.Paused=-not $state.Paused
+        $state.Generation++
         $state.Previous=@{}; $state.PreviousTime=$null
         $pause.Text=if ($state.Paused) {'Продолжить'} else {'Пауза'}
         if ($state.Paused) { $foot.Text='Пауза / новые измерения не запускаются' }
@@ -212,7 +224,7 @@ function Show-FlowProcesses {
                 try {
                     $value=@($state.Pipe.EndInvoke($state.Pending))
                     if ($value.Count -ne 1) { throw 'Unexpected process sample.' }
-                    if (-not $state.Paused) { Accept-FlowProcessSample $value[0] }
+                    if (-not $state.Paused -and $state.PendingGeneration -eq $state.Generation) { Accept-FlowProcessSample $value[0] }
                 } finally {
                     $state.Pipe.Dispose(); $state.Pipe=$null; $state.Pending=$null
                     $state.Next=[DateTime]::UtcNow.AddSeconds(2)
@@ -223,6 +235,10 @@ function Show-FlowProcesses {
                 if (-not $own -or $null -eq $own.CPU -or $null -eq $own.Working -or $grid.Rows.Count -lt 1) { throw 'Self metrics or grid missing.' }
                 $filter.Text=[string]$hostPid
                 if ($grid.Rows.Count -ne 1) { throw 'PID filter failed.' }
+                $grid.Rows[0].Selected=$true
+                $identity=[string]$grid.Rows[0].Cells['Identity'].Value
+                Update-FlowProcessGrid
+                if (-not $identity -or $grid.SelectedRows.Count -ne 1 -or [string]$grid.SelectedRows[0].Cells['Identity'].Value -cne $identity) {throw 'Process selection not preserved.'}
                 $group.Checked=$true
                 if ($grid.Rows.Count -ne 1 -or $grid.Columns['PID'].Visible) { throw 'Grouping failed.' }
                 $pause.PerformClick()
@@ -234,6 +250,7 @@ function Show-FlowProcesses {
                 $state.Pipe=[PowerShell]::Create()
                 $state.Pipe.Runspace=$runspace
                 [void]$state.Pipe.AddScript($worker.ToString())
+                $state.PendingGeneration=$state.Generation
                 $state.Pending=$state.Pipe.BeginInvoke()
             }
         } catch {
@@ -258,7 +275,7 @@ function Show-FlowProcesses {
         if ($Test) {
             if ($state.Error) { throw $state.Error }
             if ($state.Count -lt 2) { throw 'Process sample missing.' }
-            Write-Output 'FLOW process inspector passed: CPU delta, two samples, self metrics, filter, grouping, pause.'
+            Write-Output 'FLOW process inspector passed: CPU delta, two samples, self metrics, exact PID filter, selection, grouping, pause.'
         }
     } finally {
         $tick.Stop(); $tick.Dispose()
