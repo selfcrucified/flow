@@ -56,33 +56,22 @@ function Test-FlowSnapshot($s) {
     }
     return $true
 }
-function Assert-FlowSnapshotDirectory([string]$dir,[switch]$Create) {
-    if ($dir -notmatch '^[A-Za-z]:\\') { throw 'Хранилище должно находиться на локальном диске.' }
-    if ($Create) { [void][IO.Directory]::CreateDirectory($dir) }
-    if ([IO.Directory]::Exists($dir)) {
-        $item=Get-Item -LiteralPath $dir -Force -ErrorAction Stop
-        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Хранилище является ссылкой; доступ запрещён.' }
-    }
-}
 function Save-FlowSnapshot([string]$dir,$snapshot) {
     if (-not (Test-FlowSnapshot $snapshot)) { throw 'Некорректный снимок.' }
-    Assert-FlowSnapshotDirectory $dir -Create
-    $files=@(Get-ChildItem -LiteralPath $dir -File -Filter 'snapshot-*.json' -ErrorAction Stop | Select-Object -First 500)
+    $dir=Assert-FlowLocalStore $dir
+    $files=@()
+    if ([IO.Directory]::Exists($dir)) {$files=@(Get-ChildItem -LiteralPath $dir -File -Filter 'snapshot-*.json' -ErrorAction Stop | Select-Object -First 500)}
     if ($files.Count -ge 500) { throw 'Лимит 500 снимков. Автоматического удаления нет.' }
     $name='snapshot-'+[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffffff')+'-'+[Guid]::NewGuid().ToString('N')+'.json'
-    $path=Join-Path $dir $name
-    $bytes=[Text.Encoding]::UTF8.GetBytes(($snapshot | ConvertTo-Json -Depth 5 -Compress))
-    $stream=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
-    try { $stream.Write($bytes,0,$bytes.Length); $stream.Flush() } finally { $stream.Dispose() }
-    return $path
+    Write-FlowRecordText -Directory $dir -Name $name -Text ($snapshot | ConvertTo-Json -Depth 5 -Compress) -MaxBytes 65536
 }
 function Read-FlowSnapshots([string]$dir) {
-    Assert-FlowSnapshotDirectory $dir
+    $dir=Assert-FlowLocalStore $dir
     if (-not [IO.Directory]::Exists($dir)) { return }
     foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -Filter 'snapshot-*.json' -ErrorAction Stop | Sort-Object Name -Descending | Select-Object -First 500)) {
         try {
             if ($f.Name -notmatch '^snapshot-\d{8}T\d{13}-[a-f0-9]{32}\.json$' -or $f.Length -gt 65536 -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-            $s=[IO.File]::ReadAllText($f.FullName,[Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+            $s=(Read-FlowRecordText -Directory $dir -Name $f.Name -MaxBytes 65536) | ConvertFrom-Json -ErrorAction Stop
             if (Test-FlowSnapshot $s) { $s }
         } catch { continue }
     }
