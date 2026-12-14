@@ -11,7 +11,7 @@ function Show-FlowConditionEditor {
     foreach ($w in @(55,45)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',60)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
-    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',52)))
+    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',82)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',48)))
     $win.Controls.Add($layout)
     $help=New-Label 'Сценарий JSON v2. Переменные: disk.c.free.percent, ram.used.percent, cpu.percent, vpn.state, zapret.state. Операторы eq/ne/lt/le/gt/ge. Ветви Then/Else содержат ID действий.'
@@ -27,14 +27,15 @@ function Show-FlowConditionEditor {
     $result.ReadOnly=$true
     $layout.Controls.Add($editor,0,1);$layout.Controls.Add($result,1,1)
     $bar=New-Object Windows.Forms.FlowLayoutPanel
-    $bar.Dock='Fill';$bar.WrapContents=$false
+    $bar.Dock='Fill';$bar.WrapContents=$true
     $sample=New-Button 'Пример' 90
     $evaluate=New-Button 'Проверить условие' 175
     $evaluate.BackColor=$accent
     $apply=New-Button 'В конструктор' 150;$apply.Enabled=$false
     $copy=New-Button 'Копировать JSON' 145
     $library=New-Button 'Библиотека' 115
-    $bar.Controls.AddRange(@($sample,$evaluate,$apply,$copy,$library))
+    $automation=New-Button 'Автоматизация' 140
+    $bar.Controls.AddRange(@($sample,$evaluate,$apply,$copy,$library,$automation))
     $layout.Controls.Add($bar,0,2);$layout.SetColumnSpan($bar,2)
     $foot=New-Label 'Один снимок по кнопке. Ничего не выполняется и не сохраняется. В конструктор передаются выбранные шаги, а не постоянно действующее условие.'
     $foot.AutoSize=$false;$foot.Dock='Fill'
@@ -91,6 +92,9 @@ function Show-FlowConditionEditor {
                 }
             }
         } catch {$result.Text=$_.Exception.Message}
+    })
+    $automation.Add_Click({
+        try {Show-FlowAutomation -Owner $win -ScenarioJson $editor.Text} catch {$result.Text=$_.Exception.Message}
     })
     $editor.Text=$example
     if ($Test) {
