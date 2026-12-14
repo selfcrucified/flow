@@ -21,6 +21,7 @@ function Read-FlowAutomationRule {
     Assert-FlowTriggerFields $obj @('Schema','Trigger','Scenario')
     if (-not (Test-FlowTriggerInteger $obj.Schema 1 1) -or $obj.Scenario -isnot [pscustomobject] -or $obj.Trigger -isnot [pscustomobject]) {throw 'Неподдерживаемый формат автоматизации.'}
     $t=$obj.Trigger
+    if ($t.Kind -isnot [string]) {throw 'Некорректный вид триггера.'}
     $scenarioJson=ConvertTo-Json -InputObject $obj.Scenario -Depth 10 -Compress
     $schema=$obj.Scenario.Schema
     if ($schema -eq 1) {[void](ScenarioCore\Read-FlowScenarioJson -Catalog $Catalog -Json $scenarioJson)}
