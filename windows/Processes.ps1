@@ -81,7 +81,8 @@ function Show-FlowProcesses {
     $foot.AutoSize = $false
     $foot.Dock = 'Fill'
     $layout.Controls.Add($foot,0,4)
-    $state = @{ Previous=@{}; PreviousTime=$null; Rows=@(); Pending=$null; Pipe=$null; Count=0; Paused=$false; Next=[DateTime]::UtcNow; Error=$null; Deadline=[DateTime]::UtcNow.AddSeconds(75); Sort='CPU'; Direction='DESC'; Rendering=$false; Generation=0; PendingGeneration=-1 }
+    $sampleClock=[Diagnostics.Stopwatch]::StartNew()
+    $state = @{ Previous=@{}; PreviousTime=$null; Rows=@(); Pending=$null; Pipe=$null; Count=0; Paused=$false; Next=0.0; Error=$null; Deadline=[DateTime]::UtcNow.AddSeconds(75); Sort='CPU'; Direction='DESC'; Rendering=$false; Generation=0; PendingGeneration=-1 }
     $hostPid = $PID
     $logical = [Environment]::ProcessorCount
     $worker = {
@@ -105,8 +106,8 @@ function Show-FlowProcesses {
         $state.Rendering=$true
         try {
             $selectedKey=$null;$topKey=$null
-            if ($grid.SelectedRows.Count -eq 1) {$selectedKey=[string]$grid.SelectedRows[0].Cells['Identity'].Value}
-            if ($grid.FirstDisplayedScrollingRowIndex -ge 0) {$topKey=[string]$grid.Rows[$grid.FirstDisplayedScrollingRowIndex].Cells['Identity'].Value}
+            if ($grid.Columns.Contains('Identity') -and $grid.SelectedRows.Count -eq 1) {$selectedKey=[string]$grid.SelectedRows[0].Cells['Identity'].Value}
+            if ($grid.Columns.Contains('Identity') -and $grid.FirstDisplayedScrollingRowIndex -ge 0) {$topKey=[string]$grid.Rows[$grid.FirstDisplayedScrollingRowIndex].Cells['Identity'].Value}
             $table=New-Object Data.DataTable
             foreach ($spec in @(@('Identity',[string]),@('Name',[string]),@('PID',[int]),@('Count',[int]),@('CPU',[double]),@('Working',[double]),@('Private',[double]))) {
                 [void]$table.Columns.Add([string]$spec[0],[type]$spec[1])
@@ -227,7 +228,7 @@ function Show-FlowProcesses {
                     if (-not $state.Paused -and $state.PendingGeneration -eq $state.Generation) { Accept-FlowProcessSample $value[0] }
                 } finally {
                     $state.Pipe.Dispose(); $state.Pipe=$null; $state.Pending=$null
-                    $state.Next=[DateTime]::UtcNow.AddSeconds(2)
+                    $state.Next=$sampleClock.Elapsed.TotalSeconds+2
                 }
             }
             if ($Test -and $state.Count -ge 2) {
@@ -246,7 +247,7 @@ function Show-FlowProcesses {
                 $win.Close(); return
             }
             if ($Test -and [DateTime]::UtcNow -gt $state.Deadline) { throw 'Process inspector timed out.' }
-            if (-not $state.Paused -and -not $state.Pending -and [DateTime]::UtcNow -ge $state.Next) {
+            if (-not $state.Paused -and -not $state.Pending -and $sampleClock.Elapsed.TotalSeconds -ge $state.Next) {
                 $state.Pipe=[PowerShell]::Create()
                 $state.Pipe.Runspace=$runspace
                 [void]$state.Pipe.AddScript($worker.ToString())
@@ -260,7 +261,7 @@ function Show-FlowProcesses {
             else {
                 if ($state.Pipe) { $state.Pipe.Dispose() }
                 $state.Pipe=$null; $state.Pending=$null
-                $state.Next=[DateTime]::UtcNow.AddSeconds(5)
+                $state.Next=$sampleClock.Elapsed.TotalSeconds+5
             }
         }
     })
