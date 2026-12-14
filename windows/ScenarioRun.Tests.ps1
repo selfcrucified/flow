@@ -1,7 +1,7 @@
 ﻿# Integration test for the shared runner: actual local diagnostics, order, repeat and cancellation.
 $testState=@{Phase=0;SawWorker=$false;Error=$null;Passed=$false;Deadline=[DateTime]::UtcNow.AddSeconds(60)}
 $watch=New-Object Windows.Forms.Timer
-$watch.Interval=100
+$watch.Interval=25
 $form.Add_Shown({
     try {
         $rejected=$false
