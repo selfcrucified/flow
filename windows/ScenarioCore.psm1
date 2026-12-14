@@ -26,7 +26,7 @@ function Read-FlowScenarioJson {
     param([object[]]$Catalog,[string]$Json)
     if ([string]::IsNullOrWhiteSpace($Json) -or $Json.Length -gt 16384) {throw 'Недопустимый размер JSON.'}
     $obj=ConvertFrom-Json -InputObject $Json -ErrorAction Stop
-    if ($obj -isnot [pscustomobject] -or $obj.PSObject.Properties.Count -lt 1 -or @($obj.PSObject.Properties.Name).Count -ne 2 -or 'Schema' -cnotin @($obj.PSObject.Properties.Name) -or 'Steps' -cnotin @($obj.PSObject.Properties.Name) -or $obj.Schema -isnot [int] -and $obj.Schema -isnot [long] -or $obj.Schema -ne 1 -or $obj.Steps -isnot [array]) {throw 'Неподдерживаемая структура сценария.'}
+    if ($obj -isnot [pscustomobject] -or @($obj.PSObject.Properties.Name).Count -ne 2 -or 'Schema' -cnotin @($obj.PSObject.Properties.Name) -or 'Steps' -cnotin @($obj.PSObject.Properties.Name) -or ($obj.Schema -isnot [int] -and $obj.Schema -isnot [long]) -or $obj.Schema -ne 1 -or $obj.Steps -isnot [array]) {throw 'Неподдерживаемая структура сценария.'}
     Resolve-FlowScenario -Catalog $Catalog -Steps @($obj.Steps)
 }
 Export-ModuleMember -Function Resolve-FlowScenario,New-FlowScenarioJson,Read-FlowScenarioJson
