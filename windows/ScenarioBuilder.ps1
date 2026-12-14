@@ -36,7 +36,8 @@ function Show-FlowScenarioBuilder {
     $execute=New-Button 'Запустить' 115
     $execute.BackColor=$accent
     $conditions=New-Button 'Условия' 100
-    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$execute,$conditions,$export,$import))
+    $library=New-Button 'Библиотека' 115
+    $buttons.Controls.AddRange(@($add,$remove,$up,$down,$preview,$execute,$conditions,$export,$import,$library))
     $layout.Controls.Add($buttons,0,3);$layout.SetColumnSpan($buttons,2)
     $report=New-Object Windows.Forms.TextBox
     $report.Dock='Fill';$report.Multiline=$true;$report.ReadOnly=$true;$report.ScrollBars='Vertical';$report.BackColor=$panel;$report.ForeColor=$fg
@@ -100,6 +101,16 @@ function Show-FlowScenarioBuilder {
                 foreach ($id in $request.Steps) {$ids.Add([string]$id)}
                 Refresh-ScenarioList 0
                 $report.Text='Ветка выбрана по снимку. Теперь можно проверить порядок и запустить цепочку с обычным подтверждением. Условия повторно не вычисляются.'
+            }
+        } catch {$report.Text=$_.Exception.Message}
+    })
+    $library.Add_Click({
+        try {
+            $draft=if ($ids.Count -gt 0) {New-FlowScenarioJson -Catalog $tasks -Steps $ids.ToArray()} else {''}
+            $request=Show-FlowScenarioLibrary -Owner $win -Schema 1 -Draft $draft
+            if ($request) {
+                if ($ids.Count -gt 0 -and [Windows.Forms.MessageBox]::Show($win,'Заменить текущую цепочку выбранной записью?','FLOW.',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2) -ne 'Yes') {return}
+                Import-ScenarioText $request.Json
             }
         } catch {$report.Text=$_.Exception.Message}
     })
