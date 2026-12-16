@@ -121,12 +121,12 @@ namespace Flow {
         $area.AxisY.Minimum = 0
         if ($percent) { $area.AxisY.Maximum = 100; $area.AxisY.Interval = 25 }
         $area.AxisY.LabelStyle.ForeColor = $muted
-        $area.AxisY.MajorGrid.LineColor = [Drawing.Color]::FromArgb(43,46,54)
+        $area.AxisY.MajorGrid.LineColor = [Drawing.Color]::FromArgb(52,52,52)
         $area.AxisY.LineColor = $muted
         [void]$chart.ChartAreas.Add($area)
         $series = New-Object Windows.Forms.DataVisualization.Charting.Series('value')
         $series.ChartType = 'Line'
-        $series.Color = [Drawing.Color]::FromArgb(204,112,122)
+        $series.Color = [Drawing.Color]::FromArgb(220,100,110)
         $series.BorderWidth = 2
         $series.ChartArea = 'main'
         [void]$chart.Series.Add($series)
