@@ -6,11 +6,31 @@ function Format-FlowNetworkRates([double]$RxMB,[double]$TxMB) {
     }
     return ('↓ {0:N2}  ↑ {1:N2} МБ/с' -f $RxMB,$TxMB)
 }
+# Rate graphs retain a readable, nonzero scale even when all samples are zero.
+function Get-FlowRateAxis([object[]]$Samples,[double]$MinimumStep) {
+    $peak=0.0
+    foreach ($sample in @($Samples)) {
+        if ($null -eq $sample) {continue}
+        $v=[double]$sample
+        if (-not [double]::IsNaN($v) -and -not [double]::IsInfinity($v) -and $v -gt $peak) {$peak=$v}
+    }
+    $target=[Math]::Max($MinimumStep,$peak/4.0)
+    $power=[Math]::Pow(10,[Math]::Floor([Math]::Log10($target)))
+    $step=$power*10
+    foreach ($factor in @(1.0,2.0,2.5,5.0,10.0)) {
+        if (($power*$factor) -ge ($target*(1-1e-12))) {$step=$power*$factor;break}
+    }
+    [pscustomobject]@{Maximum=4*$step;Interval=$step;Format='0.#####'}
+}
 function Show-FlowMonitor {
     param([System.Windows.Forms.Form]$Owner, [switch]$Test)
     if ($Test) {
         $low=Format-FlowNetworkRates 0.0008 0.0015
         $high=Format-FlowNetworkRates 12.5 3.25
+        $zeroAxis=Get-FlowRateAxis @(0,$null,0) 0.01
+        $tinyAxis=Get-FlowRateAxis @(0.00025,$null) 0.0001
+        $busyAxis=Get-FlowRateAxis @(7.8,120.1) 0.01
+        if ($zeroAxis.Maximum -lt 0.03999 -or $tinyAxis.Maximum -lt 0.00025 -or $busyAxis.Maximum -lt 120.1 -or $tinyAxis.Format -ne '0.#####') {throw 'Rate chart axis calculation failed.'}
         $gpuTest=@(Convert-FlowNvidiaCsv '0, NVIDIA Test GPU, 51, 1800, 9000, 16384, 1024, 0')
         if ($low -notmatch 'КБ/с' -or $high -notmatch 'МБ/с' -or $gpuTest.Count -ne 1 -or $gpuTest[0].Temperature -ne 51) {throw 'Network units or NVIDIA temperature parser failed.'}
     }
@@ -91,7 +111,7 @@ namespace Flow {
     $layout.Controls.Add($head,0,0)
     $layout.SetColumnSpan($head,2)
 
-    function New-MonitorCard([string]$name,[int]$col,[int]$row,[bool]$percent) {
+    function New-MonitorCard([string]$name,[int]$col,[int]$row,[bool]$percent,[double]$rateStep=0.01) {
         $p = New-Object Windows.Forms.TableLayoutPanel
         $p.Dock = 'Fill'
         $p.BackColor = $panel
@@ -120,6 +140,7 @@ namespace Flow {
         $area.AxisX.Maximum = 59
         $area.AxisY.Minimum = 0
         if ($percent) { $area.AxisY.Maximum = 100; $area.AxisY.Interval = 25 }
+        else {$axis=Get-FlowRateAxis @() $rateStep; $area.AxisY.Maximum=$axis.Maximum; $area.AxisY.Interval=$axis.Interval; $area.AxisY.LabelStyle.Format=$axis.Format}
         $area.AxisY.LabelStyle.ForeColor = $muted
         $area.AxisY.MajorGrid.LineColor = [Drawing.Color]::FromArgb(52,52,52)
         $area.AxisY.LineColor = $muted
@@ -132,14 +153,14 @@ namespace Flow {
         [void]$chart.Series.Add($series)
         $p.Controls.Add($chart,0,2)
         $layout.Controls.Add($p,$col,$row)
-        return @{ Label=$label; Value=$value; Chart=$chart; Series=$series; Samples=(New-Object 'System.Collections.Generic.List[object]') }
+        return @{ Label=$label; Value=$value; Chart=$chart; Series=$series; RateStep=$(if ($percent) {0.0} else {$rateStep}); Samples=(New-Object 'System.Collections.Generic.List[object]') }
     }
 
     $cpuCard = New-MonitorCard 'ПРОЦЕССОР · %' 0 1 $true
     $ramCard = New-MonitorCard 'ОПЕРАТИВНАЯ ПАМЯТЬ · %' 1 1 $true
     $gpuCard = New-MonitorCard 'GPU · самый загруженный движок, %' 0 2 $true
     $diskCard = New-MonitorCard 'ДИСКИ · чтение + запись, МБ/с' 1 2 $false
-    $netCard = New-MonitorCard 'СЕТЬ · самый активный интерфейс, график МБ/с' 0 3 $false
+    $netCard = New-MonitorCard 'СЕТЬ · самый активный интерфейс, график МБ/с' 0 3 $false 0.0001
     $details = New-Object Windows.Forms.TextBox
     $details.Dock = 'Fill'
     $details.Multiline = $true
@@ -284,6 +305,12 @@ namespace Flow {
             $v = $card.Samples[$i]
             $idx = $card.Series.Points.AddXY(($offset+$i),$(if ($null -eq $v) { 0.0 } else { [double]$v }))
             if ($null -eq $v) { $card.Series.Points[$idx].IsEmpty = $true }
+        }
+        if ($card.RateStep -gt 0) {
+            $axis=Get-FlowRateAxis ($card.Samples.ToArray()) $card.RateStep
+            $area=$card.Chart.ChartAreas[0]
+            $area.AxisY.Maximum=$axis.Maximum
+            $area.AxisY.Interval=$axis.Interval
         }
     }
     function Set-MonitorSample($r) {
