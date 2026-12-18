@@ -106,6 +106,7 @@ function Show-FlowScenarioLibrary {
         })
     }
     try {
+        Set-FlowFormTheme $win
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
         if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Library test not completed.'};Write-Output 'FLOW library UI passed: templates, save, filter, load and editor handoff.'}
         elseif ($state.Request) {$state.Request}

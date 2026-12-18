@@ -142,12 +142,12 @@ namespace Flow {
         if ($percent) { $area.AxisY.Maximum = 100; $area.AxisY.Interval = 25 }
         else {$axis=Get-FlowRateAxis @() $rateStep; $area.AxisY.Maximum=$axis.Maximum; $area.AxisY.Interval=$axis.Interval; $area.AxisY.LabelStyle.Format=$axis.Format}
         $area.AxisY.LabelStyle.ForeColor = $muted
-        $area.AxisY.MajorGrid.LineColor = [Drawing.Color]::FromArgb(52,52,52)
+        $area.AxisY.MajorGrid.LineColor = $border
         $area.AxisY.LineColor = $muted
         [void]$chart.ChartAreas.Add($area)
         $series = New-Object Windows.Forms.DataVisualization.Charting.Series('value')
         $series.ChartType = 'Line'
-        $series.Color = [Drawing.Color]::FromArgb(220,100,110)
+        $series.Color = $signature
         $series.BorderWidth = 2
         $series.ChartArea = 'main'
         [void]$chart.Series.Add($series)
@@ -418,6 +418,7 @@ namespace Flow {
     $win.Add_Shown({ $tick.Start() })
     $win.Add_FormClosing({ $tick.Stop() })
     try {
+        Set-FlowFormTheme $win
         if ($Owner) { [void]$win.ShowDialog($Owner) } else { [void]$win.ShowDialog() }
         if ($Test) {
             if ($state.Failure) { throw $state.Failure }

@@ -156,6 +156,7 @@ function Show-FlowScenarioBuilder {
         })
     }
     try {
+        Set-FlowFormTheme $win
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
         if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Builder test not executed.'};Write-Output 'FLOW scenario builder passed: add, reorder, preview, import, removal and ordered execution handoff.'} else {if ($state.Request) {$state.Request}}
     } finally {$win.Dispose()}

@@ -134,6 +134,7 @@ function Show-FlowAutomation {
         })
     }
     try {
+        Set-FlowFormTheme $win
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
         if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Automation UI test not completed.'};Write-Output 'FLOW automation UI passed: manual clock, interval, daily, condition, invalid sample, reset and stale journal.'}
     } finally {$win.Dispose()}

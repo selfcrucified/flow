@@ -144,7 +144,7 @@ function Show-FlowDiskScan {
         $r=$state.Result
         $items=if ($mapMode.SelectedIndex -eq 0) {$r.Folders} else {$r.Extensions}
         $tiles=@([Flow.StorageMap]::Build($items))
-        $palette=@('#DC646E','#9BBCF5','#80D5A2','#E0A075','#B79CE5','#D6B66C','#C4C4C4','#393939')
+        $palette=$mapPalette
         $w=$mapCanvas.ClientSize.Width;$h=$mapCanvas.ClientSize.Height
         if ($w -gt 0 -and $h -gt 0) {
             $index=0
@@ -155,7 +155,7 @@ function Show-FlowDiskScan {
                 if ($tw -lt 2 -or $th -lt 2) {continue}
                 $button=New-Object Windows.Forms.Button
                 $button.FlatStyle='Flat';$button.FlatAppearance.BorderSize=0
-                $button.BackColor=[Drawing.ColorTranslator]::FromHtml($palette[$index % $palette.Count]);$button.ForeColor=if (($index % $palette.Count) -eq 7) {[Drawing.Color]::White} else {[Drawing.Color]::FromArgb(17,17,17)}
+                $button.BackColor=[Drawing.ColorTranslator]::FromHtml($palette[$index % $palette.Count]);$button.ForeColor=if (($index % $palette.Count) -eq 7) {[Drawing.Color]::White} else {$mapForeground}
                 $button.Bounds=New-Object Drawing.Rectangle($x,$y,($tw-1),($th-1))
                 $button.Tag=$tile.Item
                 if ($tw -ge 60 -and $th -ge 32) {$button.Text="$($tile.Item.Name)$NL$(Format-Size $tile.Item.Bytes)"}
@@ -373,6 +373,7 @@ function Show-FlowDiskScan {
         if ($Test) {$start.PerformClick();if (-not $state.Job) {$win.Close()}}
     })
     try {
+        Set-FlowFormTheme $win
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
         if ($Test) {
             if ($state.Error) {throw $state.Error}

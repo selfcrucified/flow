@@ -113,6 +113,7 @@ function Show-FlowConditionEditor {
         })
     }
     try {
+        Set-FlowFormTheme $win
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
         if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Condition editor test not completed.'};Write-Output 'FLOW condition editor passed: evaluation, stale-preview invalidation and branch handoff.'}
         elseif ($state.Request) {$state.Request}

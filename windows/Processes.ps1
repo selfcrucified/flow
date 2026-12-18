@@ -73,7 +73,7 @@ function Show-FlowProcesses {
     $grid.DefaultCellStyle.BackColor = $bg
     $grid.DefaultCellStyle.ForeColor = $fg
     $grid.DefaultCellStyle.SelectionBackColor = $accent
-    $grid.DefaultCellStyle.SelectionForeColor = $fg
+    $grid.DefaultCellStyle.SelectionForeColor = $onPrimary
     $grid.DefaultCellStyle.NullValue = 'н/д'
     $grid.GridColor = $panel
     $layout.Controls.Add($grid,0,3)
@@ -272,6 +272,7 @@ function Show-FlowProcesses {
             if ((Get-FlowCpuDelta 10 12 1 4) -ne 50) { throw 'CPU normalization failed.' }
             if ($null -ne (Get-FlowCpuDelta 12 10 1 4)) { throw 'CPU reset handling failed.' }
         }
+        Set-FlowFormTheme $win
         if ($Owner) { [void]$win.ShowDialog($Owner) } else { [void]$win.ShowDialog() }
         if ($Test) {
             if ($state.Error) { throw $state.Error }

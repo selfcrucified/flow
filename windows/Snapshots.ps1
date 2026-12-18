@@ -207,6 +207,7 @@ function Show-FlowSnapshots {
                 $win.Close()
             })
         }
+        Set-FlowFormTheme $win
         if ($Owner) { [void]$win.ShowDialog($Owner) } else { [void]$win.ShowDialog() }
         if ($Test) { if ($state.Error) { throw $state.Error }; if ($state.Captured -ne 1) { throw 'Capture test did not run.' }; Write-Output 'FLOW snapshots passed: opt-in capture, persistence, comparison, warning rules, validation.' }
     } finally {
