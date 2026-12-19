@@ -8,6 +8,12 @@ $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
 $form = New-Object Windows.Forms.Form
+$script:FlowIcon=$null
+$iconPath=Join-Path $PSScriptRoot 'flow-icon.ico'
+if(Test-Path -LiteralPath $iconPath -PathType Leaf){
+    try{$script:FlowIcon=[Drawing.Icon]::new($iconPath);$form.Icon=$script:FlowIcon}catch{Write-Verbose ('FLOW icon unavailable: '+$_.Exception.Message)}
+}
+$form.Add_Disposed({if($script:FlowIcon){$script:FlowIcon.Dispose();$script:FlowIcon=$null}})
 $form.Text = "FLOW. / Windows $script:FlowVersion"
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1260,760)

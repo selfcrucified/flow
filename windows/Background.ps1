@@ -1,7 +1,7 @@
 ﻿# FLOW. Opt-in in-session sampler, tray, local history and real read-only rules.
 $script:FlowBackground=@{
     Enabled=$false;Persist=$false;Closing=$false;Timer=$null;Tray=$null;Menu=$null;Next=[datetimeoffset]::MinValue
-    SampleSpace=$null;SamplePipe=$null;SamplePending=$null;LiveWorker=$null;Queue=@();Position=0;Errors=0;Cancel=$false
+    SampleSpace=$null;SamplePipe=$null;SamplePending=$null;LiveWorker=$null;LiveIdleWorker=$null;Queue=@();Position=0;Errors=0;Cancel=$false
     Rule=$null;Alerts=(New-FlowAlertState);Rows=(New-Object 'System.Collections.Generic.List[object]')
     Buffer=(New-Object 'System.Collections.Generic.List[object]');Journal=(New-Object 'System.Collections.Generic.List[string]')
     Report=$null;LastReport='Отчётов пока нет.';Refresh=$null;LastFacts=@{}
@@ -74,10 +74,15 @@ function Show-FlowMainWindow {
     if($form.IsDisposed){return}
     $form.WindowState='Normal';$form.ShowInTaskbar=$true;$form.Show();$form.Activate()
 }
+function Close-FlowIdleWorker {
+    $s=$script:FlowBackground
+    if($s.LiveIdleWorker){$worker=$s.LiveIdleWorker;$s.LiveIdleWorker=$null;Close-FlowDiagnosticWorker $worker}
+}
 function Stop-FlowBackground {
     $s=$script:FlowBackground
     $s.Enabled=$false;$s.Rule=$null;$s.Cancel=$true
     Close-FlowBackgroundSampler
+    Close-FlowIdleWorker
     if($s.Buffer.Count){Save-FlowHistoryBuffer}
     $s.Persist=$false
     if($s.Tray){$s.Tray.Visible=$false}
@@ -96,8 +101,13 @@ function Start-FlowBackground([bool]$Persist) {
 }
 function Complete-FlowLiveRun {
     $s=$script:FlowBackground
-    Close-FlowDiagnosticWorker $s.LiveWorker
+    $worker=$s.LiveWorker
     $s.LiveWorker=$null
+    # Keep one read-only collector per active background session, not a
+    # new runspace for each rule firing. Never retain a stopped/broken worker.
+    if($s.Enabled -and -not $s.Closing -and $worker.Space.RunspaceStateInfo.State -eq 'Opened'){
+        $s.LiveIdleWorker=$worker
+    }else{Close-FlowDiagnosticWorker $worker}
     $s.LastReport=$s.Report.ToString();$s.Report=$null
     Add-FlowRuntimeLog ('Автосценарий '+$(if($s.Cancel){'остановлен'}else{'завершён'})+'; шагов '+$s.Position+'; ошибок '+$s.Errors)
     $s.Cancel=$false
@@ -114,7 +124,8 @@ function Start-FlowLiveRun([string[]]$Steps) {
     if($s.LiveWorker -or $script:busy -or -not $s.Enabled -or $s.Closing){return}
     # Recheck the exact selected branch at the last boundary; no grants are passed.
     $plan=New-FlowExecutionPlan -Catalog $tasks -Steps $Steps
-    $s.LiveWorker=New-FlowDiagnosticWorker
+    if($s.LiveIdleWorker){$s.LiveWorker=$s.LiveIdleWorker;$s.LiveIdleWorker=$null}
+    else{$s.LiveWorker=New-FlowDiagnosticWorker}
     $s.Queue=@($plan.Queue);$s.Position=0;$s.Errors=0;$s.Cancel=$false
     $s.Report=New-Object Text.StringBuilder
     Add-FlowLiveReport ('FLOW / автоматизация / '+[datetimeoffset]::UtcNow.ToString('o'))
@@ -176,7 +187,7 @@ function Initialize-FlowBackground {
     $s=$script:FlowBackground
     $s.Timer=New-Object Windows.Forms.Timer;$s.Timer.Interval=500
     $s.Timer.Add_Tick({try{Invoke-FlowBackgroundTick}catch{Add-FlowRuntimeLog ('Ошибка фона: '+$_.Exception.Message)}})
-    $s.Tray=New-Object Windows.Forms.NotifyIcon;$s.Tray.Icon=[Drawing.SystemIcons]::Application;$s.Tray.Text='FLOW · локальный мониторинг';$s.Tray.Visible=$false
+    $s.Tray=New-Object Windows.Forms.NotifyIcon;$s.Tray.Icon=if($script:FlowIcon){$script:FlowIcon}else{[Drawing.SystemIcons]::Application};$s.Tray.Text='FLOW · локальный мониторинг';$s.Tray.Visible=$false
     $s.Menu=New-Object Windows.Forms.ContextMenuStrip
     $openItem=$s.Menu.Items.Add('Открыть FLOW');$openItem.Add_Click({Show-FlowMainWindow})
     $stopItem=$s.Menu.Items.Add('Остановить фон');$stopItem.Add_Click({Stop-FlowBackground})
@@ -192,6 +203,7 @@ function Initialize-FlowBackground {
     $form.Add_FormClosed({
         $s=$script:FlowBackground
         Close-FlowBackgroundSampler
+        Close-FlowIdleWorker
         $s.Timer.Stop();$s.Timer.Dispose();$s.Tray.Visible=$false;$s.Tray.Dispose();$s.Menu.Dispose()
     })
 }

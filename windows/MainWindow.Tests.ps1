@@ -10,6 +10,9 @@ if ($SmokeTest) {
     $script:smokeError = $null
     $script:smokeRan = $false
     try {
+        if(-not $script:FlowIcon -or -not $form.Icon){throw 'Official application icon missing.'}
+        if(-not $Light -and $preset.DrawMode -ne 'OwnerDrawFixed'){throw 'Dark preset list is not owner-drawn.'}
+        if($Light -and $preset.DrawMode -ne 'Normal'){throw 'Light preset list lost native drawing.'}
         [IO.File]::WriteAllText((Join-Path $fixture 'example.txt'),'FLOW smoke fixture')
         [IO.File]::WriteAllText((Join-Path $fixture 'example-copy.txt'),'FLOW smoke fixture')
         [IO.File]::WriteAllBytes((Join-Path $fixture 'example.png'),[byte[]]@(1,2,3,4))

@@ -10,6 +10,8 @@ if(-not [IO.File]::Exists($compiler)){throw '64-bit .NET Framework compiler not 
 [void][IO.Directory]::CreateDirectory($OutputDirectory)
 $out=[IO.Path]::GetFullPath($OutputDirectory)
 $exe=Join-Path $out 'FLOW.exe'
+$icon=Join-Path $PSScriptRoot 'flow-icon.ico'
+if(-not [IO.File]::Exists($icon)){throw 'Official FLOW icon missing.'}
 if([IO.File]::Exists($exe)){throw 'Output already exists. Choose a new output directory.'}
 $payload=Join-Path $out ('payload-'+[guid]::NewGuid().ToString('N')+'.zip')
 try {
@@ -17,12 +19,12 @@ try {
     try{
         $zip=New-Object IO.Compression.ZipArchive($stream,[IO.Compression.ZipArchiveMode]::Create,$true)
         try{
-            foreach($f in @(Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object {$_.Extension -in @('.ps1','.psm1','.cs') -and $_.Name -notin @('BUILD.ps1','Launcher.cs')} | Sort-Object Name)){
+            foreach($f in @(Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object {($_.Extension -in @('.ps1','.psm1','.cs') -and $_.Name -notin @('BUILD.ps1','Launcher.cs')) -or $_.Name -eq 'flow-icon.ico'} | Sort-Object Name)){
                 [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$f.FullName,$f.Name,[IO.Compression.CompressionLevel]::Optimal)
             }
         }finally{$zip.Dispose()}
     }finally{$stream.Dispose()}
-    & $compiler /nologo /target:winexe /platform:x64 /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ("/resource:$payload,FLOW.payload") ("/out:$exe") (Join-Path $PSScriptRoot 'Launcher.cs')
+    & $compiler /nologo /target:winexe /platform:x64 /optimize+ /reference:System.dll /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ("/win32icon:$icon") ("/resource:$payload,FLOW.payload") ("/out:$exe") (Join-Path $PSScriptRoot 'Launcher.cs')
     if($LASTEXITCODE -ne 0 -or -not [IO.File]::Exists($exe)){throw 'Portable build failed.'}
     Get-FileHash -LiteralPath $exe -Algorithm SHA256 | Format-List
 }finally{[IO.File]::Delete($payload)}
