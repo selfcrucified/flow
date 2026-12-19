@@ -1,9 +1,9 @@
-﻿# FLOW. Windows 1.0.0-rc.3 — composition root.
+﻿# FLOW. Windows 1.0.0-rc.4 — composition root.
 # Only bundled, explicitly named modules are loaded. Windows PowerShell 5.1.
 [CmdletBinding()]
 param([switch]$Light,[switch]$BackgroundSmokeTest,[switch]$FileOpsTest,[switch]$Check,[switch]$CoreSmokeTest,[switch]$SmokeTest,[switch]$MonitorSmokeTest,[switch]$ProcessSmokeTest,[switch]$SnapshotSmokeTest,[switch]$StorageSmokeTest,[switch]$ScenarioSmokeTest,[switch]$ScenarioRunSmokeTest,[switch]$ConditionSmokeTest,[switch]$LibrarySmokeTest,[switch]$AutomationSmokeTest)
 $ErrorActionPreference='Stop'
-$script:FlowVersion='1.0.0-rc.3'
+$script:FlowVersion='1.0.0-rc.4'
 if ($FileOpsTest) {. (Join-Path $PSScriptRoot 'SafeMoves.Tests.ps1');return}
 if ($Check) {Write-Output "FLOW. Windows $script:FlowVersion - script parsed.";return}
 Import-Module (Join-Path $PSScriptRoot 'ScenarioCore.psm1') -Scope Local -Force -ErrorAction Stop
@@ -20,6 +20,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 $NL=[Environment]::NewLine
+try {
 # Legacy collectors share the application script scope until migrated to isolated modules.
 foreach ($module in @('Theme.ps1','Common.ps1','SystemReports.ps1','NetworkReports.ps1','FolderReports.ps1','Events.ps1','Hardware.ps1','Security.ps1','Evidence.ps1','Network.ps1','UiCommon.ps1','Monitor.ps1','Processes.ps1','Snapshots.ps1','ConditionFacts.ps1','ConditionEditor.ps1','ScenarioLibraryUi.ps1','AutomationUi.ps1','Dashboard.ps1','Plans.ps1','Storage.ps1','ScenarioBuilder.ps1','SafeMovesUi.ps1')) {
    . (Join-Path $PSScriptRoot $module)
@@ -42,3 +43,4 @@ if ($SmokeTest) {. (Join-Path $PSScriptRoot 'MainWindow.Tests.ps1');return}
 Initialize-FlowBackground
 if ($BackgroundSmokeTest) {. (Join-Path $PSScriptRoot 'Background.Tests.ps1');return}
 try {[Windows.Forms.Application]::Run($form)} finally {$form.Dispose()}
+} finally { if ('Flow.ThemeFonts' -as [type]) { [Flow.ThemeFonts]::Release() } }

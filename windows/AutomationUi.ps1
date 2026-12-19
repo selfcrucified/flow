@@ -8,7 +8,7 @@ function Show-FlowAutomation {
     $win=New-Object Windows.Forms.Form
     $win.Text="FLOW. / Автоматизация · симуляция $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1160,780);$win.MinimumSize=New-Object Drawing.Size(850,620)
-    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.ColumnCount=2;$layout.RowCount=7
     foreach ($w in @(48,52)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}

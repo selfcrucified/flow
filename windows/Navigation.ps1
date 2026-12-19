@@ -8,14 +8,15 @@ $shell.Padding=New-Object Windows.Forms.Padding(8)
 $form.Controls.Add($shell)
 $nav=New-Object Windows.Forms.FlowLayoutPanel
 $nav.Dock='Fill';$nav.FlowDirection='TopDown';$nav.WrapContents=$false;$nav.AutoScroll=$true
-$nav.BackColor=$panel;$nav.Padding=New-Object Windows.Forms.Padding(8)
+$nav.BackColor=$header;$nav.Padding=New-Object Windows.Forms.Padding(8)
 $shell.Controls.Add($nav,0,0)
 $workspace=New-Object Windows.Forms.Panel
 $workspace.Dock='Fill';$workspace.BackColor=$bg
 $shell.Controls.Add($workspace,1,0)
-$brand=New-Label 'FLOW.'
-$brand.Font=New-Object Drawing.Font('Segoe UI',22);$brand.ForeColor=$fg
+$brand=New-Object Flow.FlowBrand
+$brand.Font=Get-FlowFont 28 -Heading;$brand.ForeColor=$fg;$brand.Width=150;$brand.Height=48
 $nav.Controls.Add($brand)
+$form.Add_Shown({$brand.StartAnimation()})
 $versionLabel=New-Label $script:FlowVersion
 $nav.Controls.Add($versionLabel)
 $nav.Controls.Add((New-Label '  РАБОЧЕЕ ПРОСТРАНСТВО'))

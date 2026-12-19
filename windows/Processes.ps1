@@ -12,7 +12,7 @@ function Show-FlowProcesses {
     $win.MinimumSize = New-Object Drawing.Size(820,520)
     $win.BackColor = $bg
     $win.ForeColor = $fg
-    $win.Font = New-Object Drawing.Font('Segoe UI',10)
+    $win.Font = Get-FlowFont
     $win.AutoScaleMode = 'Dpi'
     $layout = New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock = 'Fill'
@@ -25,7 +25,7 @@ function Show-FlowProcesses {
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',46)))
     $win.Controls.Add($layout)
     $heading = New-Label 'FLOW.  /  PROCESSES'
-    $heading.Font = New-Object Drawing.Font('Segoe UI',18)
+    $heading.Font = (Get-FlowFont 18 -Heading)
     $heading.ForeColor = $fg
     $heading.Anchor = 'Left'
     $layout.Controls.Add($heading,0,0)

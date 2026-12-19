@@ -6,7 +6,7 @@ function Show-FlowScenarioLibrary {
     $win=New-Object Windows.Forms.Form
     $win.Text="FLOW. / Библиотека $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1060,670);$win.MinimumSize=New-Object Drawing.Size(900,540)
-    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.ColumnCount=2;$layout.RowCount=5
     foreach ($w in @(40,60)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}
@@ -15,7 +15,7 @@ function Show-FlowScenarioLibrary {
     foreach ($h in @(82,48)) {[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h)))}
     $win.Controls.Add($layout)
     $heading=New-Label "FLOW. / БИБЛИОТЕКА · JSON v$Schema"
-    $heading.Font=New-Object Drawing.Font('Segoe UI',16);$heading.ForeColor=$fg
+    $heading.Font=(Get-FlowFont 16 -Heading);$heading.ForeColor=$fg
     $layout.Controls.Add($heading,0,0);$layout.SetColumnSpan($heading,2)
     $filter=New-Object Windows.Forms.TextBox;$filter.Dock='Fill';$filter.BackColor=$panel;$filter.ForeColor=$fg
     $layout.Controls.Add($filter,0,1)

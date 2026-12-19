@@ -112,7 +112,7 @@ function Show-FlowSnapshots {
     $win.Size=New-Object Drawing.Size(960,640)
     $win.MinimumSize=New-Object Drawing.Size(780,500)
     $win.StartPosition='CenterScreen'
-    $win.BackColor=$bg; $win.ForeColor=$fg; $win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.BackColor=$bg; $win.ForeColor=$fg; $win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill'; $layout.Padding=New-Object Windows.Forms.Padding(12)
     $layout.ColumnCount=1; $layout.RowCount=4
@@ -130,8 +130,8 @@ function Show-FlowSnapshots {
     $layout.Controls.Add($bar,0,0)
     $select=New-Object Windows.Forms.FlowLayoutPanel
     $select.Dock='Fill'
-    $a=New-Object Windows.Forms.ComboBox
-    $b=New-Object Windows.Forms.ComboBox
+    $a=New-Object Flow.FlowComboBox
+    $b=New-Object Flow.FlowComboBox
     foreach ($c in @($a,$b)) { $c.Width=220; $c.DropDownStyle='DropDownList'; $c.BackColor=$panel; $c.ForeColor=$fg }
     $select.Controls.AddRange(@((New-Label 'Базовый'),$a,(New-Label 'Новый'),$b))
     $layout.Controls.Add($select,0,1)

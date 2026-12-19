@@ -20,7 +20,7 @@ $form.Size = New-Object Drawing.Size(1260,760)
 $form.MinimumSize = New-Object Drawing.Size(1100,650)
 $form.BackColor = $bg
 $form.ForeColor = $fg
-$form.Font = New-Object Drawing.Font('Segoe UI',10)
+$form.Font = Get-FlowFont
 $form.AutoScaleMode = 'Dpi'
 . (Join-Path $PSScriptRoot 'Navigation.ps1')
 $root = New-Object Windows.Forms.TableLayoutPanel
@@ -34,7 +34,7 @@ foreach ($h in @(46,80)) { [void]$root.RowStyles.Add((New-Object Windows.Forms.R
 [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',36)))
 $workspace.Controls.Add($root)
 $title = New-Label 'Диагностика'
-$title.Font = New-Object Drawing.Font('Segoe UI',21)
+$title.Font = (Get-FlowFont 21 -Heading)
 $title.ForeColor = $fg
 $title.Anchor = 'Left'
 $root.Controls.Add($title,0,0)
@@ -72,7 +72,7 @@ foreach ($height in @(25,42,24)) { [void]$left.RowStyles.Add((New-Object Windows
 foreach ($height in @(24,44,38)) { [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height))) }
 $body.Controls.Add($left,0,0)
 $left.Controls.Add((New-Label 'ГОТОВЫЕ СЦЕНАРИИ'),0,0)
-$preset = New-Object Windows.Forms.ComboBox
+$preset = New-Object Flow.FlowComboBox
 $preset.Dock = 'Top'
 $preset.DropDownStyle = 'DropDownList'
 $preset.BackColor = $bg

@@ -5,7 +5,7 @@ function Show-FlowConditionEditor {
     $win.Text="FLOW. / Условия $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1120,730)
     $win.MinimumSize=New-Object Drawing.Size(850,560)
-    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.ColumnCount=2;$layout.RowCount=4
     foreach ($w in @(55,45)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}

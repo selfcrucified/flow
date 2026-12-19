@@ -2,7 +2,7 @@
 function Show-FlowSafeMoves {
     param([Windows.Forms.Form]$Owner)
     if(-not ('Flow.SafeMoves' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'SafeMoves.cs') -ErrorAction Stop}
-    $w=New-Object Windows.Forms.Form;$w.Text='FLOW. / Безопасные операции';$w.StartPosition='CenterParent';$w.Size=New-Object Drawing.Size(1120,760);$w.MinimumSize=New-Object Drawing.Size(900,620);$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=New-Object Drawing.Font('Segoe UI',10)
+    $w=New-Object Windows.Forms.Form;$w.Text='FLOW. / Безопасные операции';$w.StartPosition='CenterParent';$w.Size=New-Object Drawing.Size(1120,760);$w.MinimumSize=New-Object Drawing.Size(900,620);$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.RowCount=7;$layout.ColumnCount=1
     [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
     foreach($height in @(57,44,44,44,44)){[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height)))}
@@ -13,14 +13,14 @@ function Show-FlowSafeMoves {
     $rootPath=New-Object Windows.Forms.TextBox;$rootPath.Dock='Fill';$rootPath.ReadOnly=$true;$rootPath.BackColor=$panel;$rootPath.ForeColor=$fg
     $folder=New-Button 'Выбрать папку' 140;$rootbar.Controls.Add($rootPath,0,0);$rootbar.Controls.Add($folder,1,0);$layout.Controls.Add($rootbar,0,1)
     $bar=New-Object Windows.Forms.FlowLayoutPanel;$bar.Dock='Fill';$bar.WrapContents=$false
-    $mode=New-Object Windows.Forms.ComboBox;$mode.DropDownStyle='DropDownList';$mode.Width=235;[void]$mode.Items.AddRange(@('Сортировать по категориям','Карантин выбранных','Карантин дубликатов'));$mode.SelectedIndex=0
+    $mode=New-Object Flow.FlowComboBox;$mode.DropDownStyle='DropDownList';$mode.Width=235;[void]$mode.Items.AddRange(@('Сортировать по категориям','Карантин выбранных','Карантин дубликатов'));$mode.SelectedIndex=0
     $filesButton=New-Button 'Выбрать файлы' 150;$keep=New-Button 'Оставить файл' 140;$selected=New-Label 'Нет файлов'
     $bar.Controls.AddRange(@($mode,$filesButton,$keep,$selected));$layout.Controls.Add($bar,0,2)
     $actionbar=New-Object Windows.Forms.FlowLayoutPanel;$actionbar.Dock='Fill';$actionbar.WrapContents=$false
     $preview=New-Button 'Предпросмотр + SHA-256' 210;$apply=New-Button 'Выполнить план' 155;$apply.BackColor=$accent;$apply.Enabled=$false
     $actionbar.Controls.AddRange(@($preview,$apply));$layout.Controls.Add($actionbar,0,3)
     $restorebar=New-Object Windows.Forms.FlowLayoutPanel;$restorebar.Dock='Fill';$restorebar.WrapContents=$false
-    $operations=New-Object Windows.Forms.ComboBox;$operations.DropDownStyle='DropDownList';$operations.Width=335
+    $operations=New-Object Flow.FlowComboBox;$operations.DropDownStyle='DropDownList';$operations.Width=335
     $inspect=New-Button 'Открыть журнал' 155;$restore=New-Button 'Восстановить' 150;$restore.Enabled=$false
     $restorebar.Controls.AddRange(@((New-Label 'Операции'),$operations,$inspect,$restore));$layout.Controls.Add($restorebar,0,4)
     $output=New-Object Windows.Forms.TextBox;$output.Dock='Fill';$output.ReadOnly=$true;$output.Multiline=$true;$output.ScrollBars='Both';$output.WordWrap=$false;$output.BackColor=$panel;$output.ForeColor=$fg;$output.Font=New-Object Drawing.Font('Consolas',10);$layout.Controls.Add($output,0,5)

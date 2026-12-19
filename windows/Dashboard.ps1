@@ -39,7 +39,7 @@ function New-FlowDashboard {
     [void]$page.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
     [void]$page.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)))
     $heading=New-Label 'Обзор компьютера'
-    $heading.Font=New-Object Drawing.Font('Segoe UI',21);$heading.ForeColor=$fg
+    $heading.Font=(Get-FlowFont 21 -Heading);$heading.ForeColor=$fg
     $page.Controls.Add($heading,0,0)
     $stamp=New-Label 'Снимок ещё не получен. Нажми «Обновить».'
     $stamp.AutoSize=$false;$stamp.Dock='Fill'
@@ -56,7 +56,7 @@ function New-FlowDashboard {
         [void]$card.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',28)))
         [void]$card.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
         $caption=New-Label $entry[1]
-        $value=New-Label 'н/д';$value.Font=New-Object Drawing.Font('Segoe UI',18);$value.ForeColor=$fg;$value.AutoSize=$false;$value.Dock='Fill'
+        $value=New-Label 'н/д';$value.Font=(Get-FlowFont 18);$value.ForeColor=$fg;$value.AutoSize=$false;$value.Dock='Fill'
         $card.Controls.Add($caption,0,0);$card.Controls.Add($value,0,1)
         $cards.Controls.Add($card,$index,0);$values[$entry[0]]=$value;$index++
     }

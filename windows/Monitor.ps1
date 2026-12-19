@@ -85,7 +85,7 @@ namespace Flow {
     $win.MinimumSize = New-Object Drawing.Size(900,640)
     $win.BackColor = $bg
     $win.ForeColor = $fg
-    $win.Font = New-Object Drawing.Font('Segoe UI',10)
+    $win.Font = Get-FlowFont
     $win.AutoScaleMode = 'Dpi'
     $layout = New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock = 'Fill'
@@ -102,7 +102,7 @@ namespace Flow {
     $head.WrapContents = $false
     $heading = New-Object Windows.Forms.Label
     $heading.Text = 'FLOW.  /  LIVE'
-    $heading.Font = New-Object Drawing.Font('Segoe UI',18)
+    $heading.Font = (Get-FlowFont 18 -Heading)
     $heading.ForeColor = $fg
     $heading.AutoSize = $true
     $heading.Margin = New-Object Windows.Forms.Padding(4,4,24,0)
@@ -125,7 +125,7 @@ namespace Flow {
         $label = New-Label $name
         $value = New-Object Windows.Forms.Label
         $value.Dock = 'Fill'
-        $value.Font = New-Object Drawing.Font('Segoe UI',14)
+        $value.Font = (Get-FlowFont 14 -Heading)
         $value.ForeColor = $fg
         $value.Text = 'н/д'
         $p.Controls.Add($label,0,0)

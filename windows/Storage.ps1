@@ -16,7 +16,7 @@ function Show-FlowDiskScan {
     $win.Size=New-Object Drawing.Size(1100,740)
     $win.MinimumSize=New-Object Drawing.Size(790,560)
     $win.BackColor=$bg; $win.ForeColor=$fg
-    $win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill'; $layout.Padding=New-Object Windows.Forms.Padding(12)
     $layout.ColumnCount=1; $layout.RowCount=5
@@ -26,7 +26,7 @@ function Show-FlowDiskScan {
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)))
     $win.Controls.Add($layout)
     $heading=New-Label 'FLOW. / STORAGE'
-    $heading.Font=New-Object Drawing.Font('Segoe UI',18)
+    $heading.Font=(Get-FlowFont 18 -Heading)
     $heading.ForeColor=$fg; $heading.Anchor='Left'
     $layout.Controls.Add($heading,0,0)
     $pathBar=New-Object Windows.Forms.TableLayoutPanel
@@ -47,7 +47,7 @@ function Show-FlowDiskScan {
     $start=New-Button 'Сканировать' 145
     $start.BackColor=$accent
     $stop=New-Button 'Остановить' 125; $stop.Enabled=$false
-    $limit=New-Object Windows.Forms.ComboBox
+    $limit=New-Object Flow.FlowComboBox
     $limit.Width=165; $limit.DropDownStyle='DropDownList'; $limit.BackColor=$panel; $limit.ForeColor=$fg
     [void]$limit.Items.AddRange(@('100 000 записей','500 000 записей','2 000 000 записей'))
     $limit.SelectedIndex=1
@@ -62,7 +62,7 @@ function Show-FlowDiskScan {
     $report.BackColor=$bg; $report.ForeColor=$fg
     $report.Font=New-Object Drawing.Font('Consolas',10)
     $report.Text='Выбери папку или диск. FLOW читает только метаданные, не содержимое файлов.'
-    $tabs=New-Object Windows.Forms.TabControl
+    $tabs=New-Object Flow.FlowTabs
     $tabs.Dock='Fill'
     $reportTab=New-Object Windows.Forms.TabPage
     $reportTab.Text='Отчёт'; $reportTab.BackColor=$bg
@@ -77,7 +77,7 @@ function Show-FlowDiskScan {
     [void]$mapLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',40)))
     $mapBar=New-Object Windows.Forms.FlowLayoutPanel
     $mapBar.Dock='Fill';$mapBar.WrapContents=$false
-    $mapMode=New-Object Windows.Forms.ComboBox
+    $mapMode=New-Object Flow.FlowComboBox
     $mapMode.Width=170;$mapMode.DropDownStyle='DropDownList'
     [void]$mapMode.Items.AddRange(@('Папки','Расширения'));$mapMode.SelectedIndex=0
     $search=New-Object Windows.Forms.TextBox
@@ -109,10 +109,10 @@ function Show-FlowDiskScan {
     $dupPreview=New-Button 'План карантина' 170;$dupPreview.Enabled=$false
     $planBar.Controls.AddRange(@($sortPreview,$dupPreview))
     $planLayout.Controls.Add($planBar,0,0)
-    $groupPick=New-Object Windows.Forms.ComboBox
+    $groupPick=New-Object Flow.FlowComboBox
     $groupPick.Dock='Fill';$groupPick.DropDownStyle='DropDownList'
     $planLayout.Controls.Add($groupPick,0,1)
-    $keepPick=New-Object Windows.Forms.ComboBox
+    $keepPick=New-Object Flow.FlowComboBox
     $keepPick.Dock='Fill';$keepPick.DropDownStyle='DropDownList'
     $planLayout.Controls.Add($keepPick,0,2)
     $planText=New-Object Windows.Forms.TextBox

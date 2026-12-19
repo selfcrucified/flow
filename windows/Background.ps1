@@ -192,6 +192,7 @@ function Initialize-FlowBackground {
     $openItem=$s.Menu.Items.Add('Открыть FLOW');$openItem.Add_Click({Show-FlowMainWindow})
     $stopItem=$s.Menu.Items.Add('Остановить фон');$stopItem.Add_Click({Stop-FlowBackground})
     $exitItem=$s.Menu.Items.Add('Выход');$exitItem.Add_Click({$form.Close()})
+    [Flow.ThemeControls]::StyleMenu($s.Menu)
     $s.Tray.ContextMenuStrip=$s.Menu;$s.Tray.Add_DoubleClick({Show-FlowMainWindow})
     $form.Add_Resize({if($script:FlowBackground.Enabled -and $form.WindowState -eq 'Minimized'){$form.ShowInTaskbar=$false;$form.Hide()}})
     $form.Add_FormClosing({
@@ -210,7 +211,7 @@ function Initialize-FlowBackground {
 function Show-FlowBackground {
     param([Windows.Forms.Form]$Owner)
     $s=$script:FlowBackground
-    $w=New-Object Windows.Forms.Form;$w.Text='FLOW. / Фон, история, правила';$w.Size=New-Object Drawing.Size(1160,780);$w.MinimumSize=New-Object Drawing.Size(950,680);$w.StartPosition='CenterParent';$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=New-Object Drawing.Font('Segoe UI',10)
+    $w=New-Object Windows.Forms.Form;$w.Text='FLOW. / Фон, история, правила';$w.Size=New-Object Drawing.Size(1160,780);$w.MinimumSize=New-Object Drawing.Size(950,680);$w.StartPosition='CenterParent';$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.RowCount=3;$layout.ColumnCount=1
     [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',54)))
@@ -221,7 +222,7 @@ function Show-FlowBackground {
     $start=New-Button 'Включить фон' 150;$start.BackColor=$accent;$stop=New-Button 'Выключить' 125
     $persist=New-Object Windows.Forms.CheckBox;$persist.Text='Сохранять историю на диск';$persist.AutoSize=$true;$persist.Margin=New-Object Windows.Forms.Padding(10)
     $bar.Controls.AddRange(@($start,$stop,$persist));$layout.Controls.Add($bar,0,0)
-    $tabs=New-Object Windows.Forms.TabControl;$tabs.Dock='Fill';$layout.Controls.Add($tabs,0,1)
+    $tabs=New-Object Flow.FlowTabs;$tabs.Dock='Fill';$layout.Controls.Add($tabs,0,1)
     $historyTab=New-Object Windows.Forms.TabPage;$historyTab.Text='История';$historyTab.BackColor=$bg
     $ruleTab=New-Object Windows.Forms.TabPage;$ruleTab.Text='Правило';$ruleTab.BackColor=$bg
     $tabs.TabPages.AddRange(@($historyTab,$ruleTab))
@@ -230,7 +231,7 @@ function Show-FlowBackground {
     [void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)));[void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',65)));[void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',35)))
     $historyTab.Controls.Add($h)
     $hbar=New-Object Windows.Forms.FlowLayoutPanel;$hbar.Dock='Fill'
-    $period=New-Object Windows.Forms.ComboBox;$period.DropDownStyle='DropDownList';$period.Width=180;[void]$period.Items.AddRange(@('1 час','24 часа','7 дней'));$period.SelectedIndex=1
+    $period=New-Object Flow.FlowComboBox;$period.DropDownStyle='DropDownList';$period.Width=180;[void]$period.Items.AddRange(@('1 час','24 часа','7 дней'));$period.SelectedIndex=1
     $reload=New-Button 'Обновить' 120
     $hbar.Controls.AddRange(@($period,$reload));$h.Controls.Add($hbar,0,0)
     Add-Type -AssemblyName System.Windows.Forms.DataVisualization
@@ -297,9 +298,9 @@ function Show-FlowBackground {
     })
     $disarm.Add_Click({$s.Rule=$null;$s.Cancel=$true;Add-FlowRuntimeLog 'Правило отключено.'})
     $report.Add_Click({
-        $viewer=New-Object Windows.Forms.Form;$viewer.Text='FLOW. / последний автоотчёт';$viewer.Size=New-Object Drawing.Size(850,600)
+        $viewer=New-Object Windows.Forms.Form;$viewer.Text='FLOW. / последний автоотчёт';$viewer.Size=New-Object Drawing.Size(850,600);$viewer.Font=Get-FlowFont;$viewer.BackColor=$bg;$viewer.ForeColor=$fg
         $box=New-Object Windows.Forms.TextBox;$box.Dock='Fill';$box.Multiline=$true;$box.ReadOnly=$true;$box.ScrollBars='Both';$box.BackColor=$panel;$box.ForeColor=$fg;$box.Text=$s.LastReport;$viewer.Controls.Add($box)
-        try{[void]$viewer.ShowDialog($w)}finally{$viewer.Dispose()}
+        try{Set-FlowFormTheme $viewer;[void]$viewer.ShowDialog($w)}finally{$viewer.Dispose()}
     })
     $refreshUi=New-Object Windows.Forms.Timer;$refreshUi.Interval=1000
     $refreshUi.Add_Tick({

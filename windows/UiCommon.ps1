@@ -1,12 +1,18 @@
-﻿# FLOW. UiCommon.ps1
-if(-not $Light -and -not ('Flow.ThemeControls' -as [type])){
+﻿# FLOW. Shared BLACK ICE widgets / typography / palette.
+if(-not ('Flow.ThemeControls' -as [type])){
     Add-Type -Path (Join-Path $PSScriptRoot 'ThemeControls.cs') -ReferencedAssemblies @('System.dll','System.Drawing.dll','System.Windows.Forms.dll') -ErrorAction Stop
 }
+[Flow.ThemeFonts]::Initialize($PSScriptRoot)
+[Flow.ThemeControls]::Configure((-not $Light),$bg,$panel,$header,$raised,$hover,$pressed,$border,$fg,$muted,$disabled,$signature,$accent,$accentHover,$onPrimary)
+function Get-FlowFont([int]$size=10,[switch]$Heading) {
+    return [Flow.ThemeFonts]::Get([bool]$Heading,[single]$size)
+}
 function New-Button([string]$label,[int]$width) {
-    $b = New-Object Windows.Forms.Button
+    $b = New-Object Flow.FlowButton
     $b.Text = $label
     $b.Width = $width
-    $b.Height = 34
+    $b.Height = 36
+    $b.Font = Get-FlowFont
     $b.FlatStyle = 'Flat'
     $b.FlatAppearance.BorderSize = 0
     $b.FlatAppearance.MouseOverBackColor = $hover
@@ -15,7 +21,6 @@ function New-Button([string]$label,[int]$width) {
     $b.BackColor = $raised
     $b.ForeColor = $fg
     $b.Margin = New-Object Windows.Forms.Padding(3)
-    if(-not $Light){[Flow.ThemeControls]::StyleDisabledButton($b,$raised,$disabled)}
     return $b
 }
 function New-Label([string]$value) {
@@ -23,21 +28,35 @@ function New-Label([string]$value) {
     $l.Text = $value
     $l.AutoSize = $true
     $l.ForeColor = $muted
+    $l.Font = Get-FlowFont
     return $l
 }
 
-# Style native controls without overriding semantic chart/map colors.
+# Preserve native accessibility, semantic colors and monospace technical fields.
 function Set-FlowFormTheme($control) {
-    if($control -is [Windows.Forms.Form] -and $script:FlowIcon){$control.Icon=$script:FlowIcon}
-    if($control -is [Windows.Forms.ComboBox]){
-        $control.FlatStyle='Flat';$control.BackColor=$panel;$control.ForeColor=$fg
-        if(-not $Light){[Flow.ThemeControls]::StyleCombo($control,$panel,$fg,$hover,$disabled)}
-    } elseif($control -is [Windows.Forms.TabControl] -and -not $Light){
-        [Flow.ThemeControls]::StyleTabs($control,$bg,$raised,$fg,$muted)
-    } elseif($control -is [Windows.Forms.TextBoxBase] -and -not $Light){
-        $control.BorderStyle='None'
-    } elseif($control -is [Windows.Forms.NumericUpDown] -or $control -is [Windows.Forms.ListBox] -or $control -is [Windows.Forms.CheckedListBox]){
+    if($control -is [Windows.Forms.Form]){
+        if($script:FlowIcon){$control.Icon=$script:FlowIcon}
+        [Flow.ThemeControls]::StyleWindow($control)
+    }
+    if($control -is [Flow.FlowComboBox]){
+        $control.ApplyTheme()
+    } elseif($control -is [Flow.FlowTabs]){
+        $control.ApplyTheme()
+    } elseif($control -is [Windows.Forms.TextBoxBase]){
+        [Flow.ThemeControls]::StyleTextBox($control)
+        if(-not $control.ReadOnly){$control.BackColor=$panel}
+    } elseif($control -is [Windows.Forms.ListBox]){
         $control.BackColor=$panel;$control.ForeColor=$fg
+        [Flow.ThemeControls]::StyleList($control)
+    } elseif($control -is [Windows.Forms.NumericUpDown]){
+        $control.BackColor=$panel;$control.ForeColor=$fg
+    } elseif($control -is [Windows.Forms.ListView]){
+        [Flow.ThemeControls]::StyleDetails($control)
+    } elseif($control -is [Windows.Forms.CheckBox]){
+        $control.FlatStyle='Flat';$control.ForeColor=$fg
+        $control.FlatAppearance.BorderColor=$border
+        $control.FlatAppearance.CheckedBackColor=$accent
+        $control.FlatAppearance.MouseOverBackColor=$hover
     } elseif($control -is [Windows.Forms.Button] -and $control.BackColor.ToArgb() -eq $accent.ToArgb()){
         $control.ForeColor=$onPrimary
         $control.FlatAppearance.MouseOverBackColor=$accentHover
