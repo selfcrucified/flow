@@ -1,7 +1,7 @@
 ﻿# FLOW. Opt-in in-session sampler, tray, local history and real read-only rules.
 $script:FlowBackground=@{
     Enabled=$false;Persist=$false;Closing=$false;Timer=$null;Tray=$null;Menu=$null;Next=[datetimeoffset]::MinValue
-    SamplePipe=$null;SamplePending=$null;LiveWorker=$null;Queue=@();Position=0;Errors=0;Cancel=$false
+    SampleSpace=$null;SamplePipe=$null;SamplePending=$null;LiveWorker=$null;Queue=@();Position=0;Errors=0;Cancel=$false
     Rule=$null;Alerts=(New-FlowAlertState);Rows=(New-Object 'System.Collections.Generic.List[object]')
     Buffer=(New-Object 'System.Collections.Generic.List[object]');Journal=(New-Object 'System.Collections.Generic.List[string]')
     Report=$null;LastReport='Отчётов пока нет.';Refresh=$null;LastFacts=@{}
@@ -43,10 +43,23 @@ function Read-FlowHistoryRows {
     foreach($row in $s.Rows){$seen[$row.Utc]=$row}
     @($seen.Values | Sort-Object {[datetimeoffset]$_.Utc})
 }
+function Close-FlowBackgroundSampler {
+    $s=$script:FlowBackground
+    if($s.SamplePending){return}
+    if($s.SampleSpace){$space=$s.SampleSpace;$s.SampleSpace=$null;$space.Dispose()}
+}
 function Start-FlowBackgroundSample {
     $s=$script:FlowBackground
-    $p=[PowerShell]::Create()
+    $p=$null
     try {
+        # A session owns one runspace. Creating a new default runspace for
+        # every sample causes unnecessary native handle and memory churn.
+        if(-not $s.SampleSpace){
+            $s.SampleSpace=[runspacefactory]::CreateRunspace()
+            $s.SampleSpace.ThreadOptions='ReuseThread'
+            $s.SampleSpace.Open()
+        }
+        $p=[PowerShell]::Create();$p.Runspace=$s.SampleSpace
         [void]$p.AddScript(({
             param($root)
             $ErrorActionPreference='Stop'
@@ -55,7 +68,7 @@ function Start-FlowBackgroundSample {
             Get-FlowConditionFacts
         }).ToString()).AddArgument($s.Root)
         $s.SamplePipe=$p;$s.SamplePending=$p.BeginInvoke()
-    }catch{$s.SamplePipe=$null;$s.SamplePending=$null;$p.Dispose();throw}
+    }catch{$s.SamplePipe=$null;$s.SamplePending=$null;try{if($p){$p.Dispose()}}finally{Close-FlowBackgroundSampler};throw}
 }
 function Show-FlowMainWindow {
     if($form.IsDisposed){return}
@@ -64,6 +77,7 @@ function Show-FlowMainWindow {
 function Stop-FlowBackground {
     $s=$script:FlowBackground
     $s.Enabled=$false;$s.Rule=$null;$s.Cancel=$true
+    Close-FlowBackgroundSampler
     if($s.Buffer.Count){Save-FlowHistoryBuffer}
     $s.Persist=$false
     if($s.Tray){$s.Tray.Visible=$false}
@@ -147,7 +161,7 @@ function Invoke-FlowBackgroundTick {
                 }
             }
         } catch {Add-FlowRuntimeLog ('Ошибка измерения: '+$_.Exception.Message)}
-        finally {$s.SamplePipe=$null;$s.SamplePending=$null;$p.Dispose();$s.Next=$now.AddSeconds(30)}
+        finally {$s.SamplePipe=$null;$s.SamplePending=$null;try{$p.Dispose()}finally{if(-not $s.Enabled -or $s.Closing){Close-FlowBackgroundSampler};$s.Next=$now.AddSeconds(30)}}
     }
     if($s.Enabled -and -not $s.Closing -and -not $s.SamplePending -and -not $s.LiveWorker -and -not $script:busy -and $now -ge $s.Next){
         try{Start-FlowBackgroundSample}catch{Add-FlowRuntimeLog $_.Exception.Message;$s.Next=$now.AddSeconds(30)}
@@ -177,6 +191,7 @@ function Initialize-FlowBackground {
     })
     $form.Add_FormClosed({
         $s=$script:FlowBackground
+        Close-FlowBackgroundSampler
         $s.Timer.Stop();$s.Timer.Dispose();$s.Tray.Visible=$false;$s.Tray.Dispose();$s.Menu.Dispose()
     })
 }

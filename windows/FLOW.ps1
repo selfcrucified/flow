@@ -1,9 +1,9 @@
-﻿# FLOW. Windows 1.0.0-rc.1 — composition root.
+﻿# FLOW. Windows 1.0.0-rc.2 — composition root.
 # Only bundled, explicitly named modules are loaded. Windows PowerShell 5.1.
 [CmdletBinding()]
 param([switch]$Light,[switch]$BackgroundSmokeTest,[switch]$FileOpsTest,[switch]$Check,[switch]$CoreSmokeTest,[switch]$SmokeTest,[switch]$MonitorSmokeTest,[switch]$ProcessSmokeTest,[switch]$SnapshotSmokeTest,[switch]$StorageSmokeTest,[switch]$ScenarioSmokeTest,[switch]$ScenarioRunSmokeTest,[switch]$ConditionSmokeTest,[switch]$LibrarySmokeTest,[switch]$AutomationSmokeTest)
 $ErrorActionPreference='Stop'
-$script:FlowVersion='1.0.0-rc.1'
+$script:FlowVersion='1.0.0-rc.2'
 if ($FileOpsTest) {. (Join-Path $PSScriptRoot 'SafeMoves.Tests.ps1');return}
 if ($Check) {Write-Output "FLOW. Windows $script:FlowVersion - script parsed.";return}
 Import-Module (Join-Path $PSScriptRoot 'ScenarioCore.psm1') -Scope Local -Force -ErrorAction Stop
