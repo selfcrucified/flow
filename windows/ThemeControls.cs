@@ -292,20 +292,25 @@ namespace Flow {
     // Preserve native TabControl selection and accessibility. Paint only
     // header/chrome, not the contents of the tab page.
     public sealed class FlowTabs : TabControl {
-        bool styled;
+        bool styled, updatingSize;
         public void ApplyTheme() {
-            if(styled)return;styled=true;
+            if(styled)return;
             DrawMode=TabDrawMode.OwnerDrawFixed; SizeMode=TabSizeMode.Fixed;
             foreach(TabPage page in TabPages) page.UseVisualStyleBackColor=false;
+            styled=true;
             SizeTabs();
         }
         void SizeTabs() {
-            if(!styled || TabPages.Count==0)return;
-            int width=76;
-            foreach(TabPage page in TabPages) width=Math.Max(width,TextRenderer.MeasureText(page.Text,Font).Width+26);
-            int fit=Math.Max(1,(ClientSize.Width-10)/TabPages.Count);
-            ItemSize=new Size(Math.Min(width,fit),Math.Max(30,Font.Height+14));
-            Invalidate();
+            if(!styled || updatingSize || TabPages.Count==0)return;
+            updatingSize=true;
+            try {
+                int width=76;
+                foreach(TabPage page in TabPages) width=Math.Max(width,TextRenderer.MeasureText(page.Text,Font).Width+26);
+                int fit=Math.Max(1,(ClientSize.Width-10)/TabPages.Count);
+                Size size=new Size(Math.Min(width,fit),Math.Max(30,Font.Height+14));
+                if(ItemSize!=size)ItemSize=size;
+                Invalidate();
+            } finally {updatingSize=false;}
         }
         protected override void OnFontChanged(EventArgs e){base.OnFontChanged(e);SizeTabs();}
         protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);SizeTabs();}
