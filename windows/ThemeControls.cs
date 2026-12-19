@@ -267,10 +267,11 @@ namespace Flow {
         void PaintFrame(Graphics g) {
             if(!styled || SystemInformation.HighContrast || DropDownStyle!=ComboBoxStyle.DropDownList || Width<10||Height<5) return;
             int w=Math.Min(Width/2,Math.Max(SystemInformation.VerticalScrollBarWidth,20));
-            var arrow=new Rectangle(Width-w-2,2,w,Height-4);
+            var arrow=new Rectangle(Width-w-2,1,w+1,Height-2);
             using(var brush=new SolidBrush(ThemeControls.Panel)) g.FillRectangle(brush,arrow);
             using(var pen=new Pen(Focused?ThemeControls.Accent:ThemeControls.Border)) {
                 g.DrawRectangle(pen,0,0,Width-1,Height-1);
+                g.DrawRectangle(pen,1,1,Width-3,Height-3);
                 int x=arrow.Left+arrow.Width/2, y=arrow.Top+arrow.Height/2;
                 pen.Color=Enabled?ThemeControls.Fg:ThemeControls.Disabled;
                 pen.Width=1.5f;g.DrawLines(pen,new[]{new Point(x-4,y-2),new Point(x,y+2),new Point(x+4,y-2)});
@@ -280,7 +281,7 @@ namespace Flow {
             base.WndProc(ref m);
             if(styled && !IsDisposed && IsHandleCreated && m.Msg==0x000F) {
                 using(Graphics g=Graphics.FromHwnd(Handle)) PaintFrame(g);
-            } else if(styled && m.Msg==0x0318 && m.WParam!=IntPtr.Zero) {
+            } else if(styled && (m.Msg==0x0318 || m.Msg==0x0317) && m.WParam!=IntPtr.Zero) {
                 using(Graphics g=Graphics.FromHdc(m.WParam)) PaintFrame(g);
             }
         }

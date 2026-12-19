@@ -19,7 +19,7 @@ $nav.Controls.Add($brand)
 $form.Add_Shown({$brand.StartAnimation()})
 $versionLabel=New-Label $script:FlowVersion
 $nav.Controls.Add($versionLabel)
-$nav.Controls.Add((New-Label '  РАБОЧЕЕ ПРОСТРАНСТВО'))
+$nav.Controls.Add((New-Label '  СИСТЕМА'))
 function New-FlowNavButton([string]$text) {
     $b=New-Button $text 150
     $b.Height=36;$b.TextAlign='MiddleLeft'
