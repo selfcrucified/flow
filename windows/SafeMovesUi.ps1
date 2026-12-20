@@ -5,7 +5,7 @@ function Show-FlowSafeMoves {
     $w=New-FlowForm;$w.Text='FLOW. / Безопасные операции';$w.StartPosition='CenterParent';$w.Size=New-Object Drawing.Size(1120,760);$w.MinimumSize=New-Object Drawing.Size(900,620);$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.RowCount=7;$layout.ColumnCount=1
     [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-    foreach($height in @(57,44,44,44,44)){[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height)))}
+    foreach($height in @(57,48,48,48,48)){[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height)))}
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)));[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',42)));$w.Controls.Add($layout)
     $help=New-Label 'Ручной выбор 1–100 обычных файлов из одной папки (до 64 МиБ на файл, 256 МиБ суммарно). Сортировка и карантин перемещают внутри этой папки в _FLOW_Operations. Не удаляют и не освобождают место. Восстановление — из журнала без перезаписи.';$help.AutoSize=$false;$help.Dock='Fill';$layout.Controls.Add($help,0,0)
     $rootbar=New-Object Windows.Forms.TableLayoutPanel;$rootbar.Dock='Fill';$rootbar.ColumnCount=2;$rootbar.RowCount=1

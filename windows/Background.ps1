@@ -228,7 +228,7 @@ function Show-FlowBackground {
     $tabs.TabPages.AddRange(@($historyTab,$ruleTab))
     $h=New-Object Windows.Forms.TableLayoutPanel;$h.Dock='Fill';$h.RowCount=3;$h.ColumnCount=1
     [void]$h.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-    [void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)));[void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',65)));[void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',35)))
+    [void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',48)));[void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',65)));[void]$h.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',35)))
     $historyTab.Controls.Add($h)
     $hbar=New-Object Windows.Forms.FlowLayoutPanel;$hbar.Dock='Fill'
     $period=New-Object Flow.FlowComboBox;$period.DropDownStyle='DropDownList';$period.Width=180;[void]$period.Items.AddRange(@('1 час','24 часа','7 дней'));$period.SelectedIndex=1
@@ -270,7 +270,7 @@ function Show-FlowBackground {
     $period.Add_SelectedIndexChanged({Render-FlowHistory});$reload.Add_Click({Render-FlowHistory})
     $r=New-Object Windows.Forms.TableLayoutPanel;$r.Dock='Fill';$r.RowCount=4;$r.ColumnCount=1
     [void]$r.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-    [void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)));[void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',55)));[void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)));[void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',45)))
+    [void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',48)));[void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',55)));[void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',48)));[void]$r.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',45)))
     $ruleTab.Controls.Add($r)
     $help=New-Label 'Реальный запуск только LocalRead-действий. Нет автозапуска Windows, сетевых запросов, файловых операций или пропущенных повторов.';$help.AutoSize=$false;$help.Dock='Fill';$r.Controls.Add($help,0,0)
     $editor=New-Object Windows.Forms.TextBox;$editor.Dock='Fill';$editor.Multiline=$true;$editor.ScrollBars='Both';$editor.MaxLength=20000;$editor.BackColor=$panel;$editor.ForeColor=$fg;$editor.Font=New-Object Drawing.Font('Consolas',10)

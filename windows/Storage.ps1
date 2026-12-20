@@ -21,7 +21,7 @@ function Show-FlowDiskScan {
     $layout.Dock='Fill'; $layout.Padding=New-Object Windows.Forms.Padding(12)
     $layout.ColumnCount=1; $layout.RowCount=5
     [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-    foreach ($h in @(42,44,44)) { [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
+    foreach ($h in @(42,48,48)) { [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',44)))
     $win.Controls.Add($layout)
