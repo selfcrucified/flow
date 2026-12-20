@@ -5,15 +5,14 @@ function Get-FlowCpuDelta($previous,$current,[double]$elapsed,[int]$logical) {
 }
 function Show-FlowProcesses {
     param([System.Windows.Forms.Form]$Owner,[switch]$Test)
-    $win = New-Object Windows.Forms.Form
+    $win = New-FlowForm
     $win.Text = "FLOW. / Процессы $script:FlowVersion"
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1120,740)
     $win.MinimumSize = New-Object Drawing.Size(820,520)
     $win.BackColor = $bg
     $win.ForeColor = $fg
-    $win.Font = New-Object Drawing.Font('Segoe UI',10)
-    $win.AutoScaleMode = 'Dpi'
+    $win.Font = Get-FlowFont
     $layout = New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock = 'Fill'
     $layout.Padding = New-Object Windows.Forms.Padding(12)
@@ -25,7 +24,7 @@ function Show-FlowProcesses {
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',46)))
     $win.Controls.Add($layout)
     $heading = New-Label 'FLOW.  /  PROCESSES'
-    $heading.Font = New-Object Drawing.Font('Segoe UI',18)
+    $heading.Font = (Get-FlowFont 18 -Heading)
     $heading.ForeColor = $fg
     $heading.Anchor = 'Left'
     $layout.Controls.Add($heading,0,0)
@@ -73,7 +72,7 @@ function Show-FlowProcesses {
     $grid.DefaultCellStyle.BackColor = $bg
     $grid.DefaultCellStyle.ForeColor = $fg
     $grid.DefaultCellStyle.SelectionBackColor = $accent
-    $grid.DefaultCellStyle.SelectionForeColor = $fg
+    $grid.DefaultCellStyle.SelectionForeColor = $onPrimary
     $grid.DefaultCellStyle.NullValue = 'н/д'
     $grid.GridColor = $panel
     $layout.Controls.Add($grid,0,3)
@@ -272,6 +271,7 @@ function Show-FlowProcesses {
             if ((Get-FlowCpuDelta 10 12 1 4) -ne 50) { throw 'CPU normalization failed.' }
             if ($null -ne (Get-FlowCpuDelta 12 10 1 4)) { throw 'CPU reset handling failed.' }
         }
+        Set-FlowFormTheme $win
         if ($Owner) { [void]$win.ShowDialog($Owner) } else { [void]$win.ShowDialog() }
         if ($Test) {
             if ($state.Error) { throw $state.Error }

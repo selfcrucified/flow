@@ -1,21 +1,21 @@
 ﻿# FLOW. Scenario editor. Returns validated IDs to the main runner; never invokes collectors itself.
 function Show-FlowScenarioBuilder {
     param([Windows.Forms.Form]$Owner,[switch]$Test)
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text="FLOW. / Конструктор $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1050,680)
     $win.MinimumSize=New-Object Drawing.Size(900,540)
-    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.ColumnCount=2;$layout.RowCount=5
     foreach ($w in @(45,55)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}
     foreach ($h in @(34,28)) {[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h)))}
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',65)))
-    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',80)))
+    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',96)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',35)))
     $win.Controls.Add($layout)
     $head=New-Label 'FLOW. / SCENARIOS'
-    $head.Font=New-Object Drawing.Font('Segoe UI',16);$head.ForeColor=$fg
+    $head.Font=(Get-FlowFont 16 -Heading);$head.ForeColor=$fg
     $layout.Controls.Add($head,0,0);$layout.SetColumnSpan($head,2)
     $layout.Controls.Add((New-Label 'ДОСТУПНЫЕ ДЕЙСТВИЯ'),0,1)
     $layout.Controls.Add((New-Label 'ПОСЛЕДОВАТЕЛЬНОСТЬ (сверху вниз)'),1,1)
@@ -156,6 +156,7 @@ function Show-FlowScenarioBuilder {
         })
     }
     try {
+        Set-FlowFormTheme $win
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
         if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Builder test not executed.'};Write-Output 'FLOW scenario builder passed: add, reorder, preview, import, removal and ordered execution handoff.'} else {if ($state.Request) {$state.Request}}
     } finally {$win.Dispose()}

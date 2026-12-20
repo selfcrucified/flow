@@ -107,17 +107,17 @@ function Show-FlowSnapshots {
     param([Windows.Forms.Form]$Owner,[switch]$Test)
     $dir=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'FLOW.Snapshots'
     if ($Test) { $dir=Join-Path ([IO.Path]::GetTempPath()) ('flow-snapshots-ci-'+[Guid]::NewGuid().ToString('N')) }
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text='FLOW. / Снимки состояния'
     $win.Size=New-Object Drawing.Size(960,640)
     $win.MinimumSize=New-Object Drawing.Size(780,500)
     $win.StartPosition='CenterScreen'
-    $win.BackColor=$bg; $win.ForeColor=$fg; $win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.BackColor=$bg; $win.ForeColor=$fg; $win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill'; $layout.Padding=New-Object Windows.Forms.Padding(12)
     $layout.ColumnCount=1; $layout.RowCount=4
     [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-    foreach ($h in @(44,44)) { [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
+    foreach ($h in @(48,48)) { [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h))) }
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',52)))
     $win.Controls.Add($layout)
@@ -130,8 +130,8 @@ function Show-FlowSnapshots {
     $layout.Controls.Add($bar,0,0)
     $select=New-Object Windows.Forms.FlowLayoutPanel
     $select.Dock='Fill'
-    $a=New-Object Windows.Forms.ComboBox
-    $b=New-Object Windows.Forms.ComboBox
+    $a=New-Object Flow.FlowComboBox
+    $b=New-Object Flow.FlowComboBox
     foreach ($c in @($a,$b)) { $c.Width=220; $c.DropDownStyle='DropDownList'; $c.BackColor=$panel; $c.ForeColor=$fg }
     $select.Controls.AddRange(@((New-Label 'Базовый'),$a,(New-Label 'Новый'),$b))
     $layout.Controls.Add($select,0,1)
@@ -207,6 +207,7 @@ function Show-FlowSnapshots {
                 $win.Close()
             })
         }
+        Set-FlowFormTheme $win
         if ($Owner) { [void]$win.ShowDialog($Owner) } else { [void]$win.ShowDialog() }
         if ($Test) { if ($state.Error) { throw $state.Error }; if ($state.Captured -ne 1) { throw 'Capture test did not run.' }; Write-Output 'FLOW snapshots passed: opt-in capture, persistence, comparison, warning rules, validation.' }
     } finally {

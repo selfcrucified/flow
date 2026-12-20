@@ -78,15 +78,14 @@ namespace Flow {
         }
         $native = New-Object Flow.NativeMetrics
     } catch { $native = $null }
-    $win = New-Object Windows.Forms.Form
+    $win = New-FlowForm
     $win.Text = "FLOW. / Мониторинг $script:FlowVersion"
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1140,790)
     $win.MinimumSize = New-Object Drawing.Size(900,640)
     $win.BackColor = $bg
     $win.ForeColor = $fg
-    $win.Font = New-Object Drawing.Font('Segoe UI',10)
-    $win.AutoScaleMode = 'Dpi'
+    $win.Font = Get-FlowFont
     $layout = New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock = 'Fill'
     $layout.Padding = New-Object Windows.Forms.Padding(12)
@@ -102,7 +101,7 @@ namespace Flow {
     $head.WrapContents = $false
     $heading = New-Object Windows.Forms.Label
     $heading.Text = 'FLOW.  /  LIVE'
-    $heading.Font = New-Object Drawing.Font('Segoe UI',18)
+    $heading.Font = (Get-FlowFont 18 -Heading)
     $heading.ForeColor = $fg
     $heading.AutoSize = $true
     $heading.Margin = New-Object Windows.Forms.Padding(4,4,24,0)
@@ -125,7 +124,7 @@ namespace Flow {
         $label = New-Label $name
         $value = New-Object Windows.Forms.Label
         $value.Dock = 'Fill'
-        $value.Font = New-Object Drawing.Font('Segoe UI',14)
+        $value.Font = (Get-FlowFont 14 -Heading)
         $value.ForeColor = $fg
         $value.Text = 'н/д'
         $p.Controls.Add($label,0,0)
@@ -142,12 +141,12 @@ namespace Flow {
         if ($percent) { $area.AxisY.Maximum = 100; $area.AxisY.Interval = 25 }
         else {$axis=Get-FlowRateAxis @() $rateStep; $area.AxisY.Maximum=$axis.Maximum; $area.AxisY.Interval=$axis.Interval; $area.AxisY.LabelStyle.Format=$axis.Format}
         $area.AxisY.LabelStyle.ForeColor = $muted
-        $area.AxisY.MajorGrid.LineColor = [Drawing.Color]::FromArgb(52,52,52)
+        $area.AxisY.MajorGrid.LineColor = $border
         $area.AxisY.LineColor = $muted
         [void]$chart.ChartAreas.Add($area)
         $series = New-Object Windows.Forms.DataVisualization.Charting.Series('value')
         $series.ChartType = 'Line'
-        $series.Color = [Drawing.Color]::FromArgb(220,100,110)
+        $series.Color = $signature
         $series.BorderWidth = 2
         $series.ChartArea = 'main'
         [void]$chart.Series.Add($series)
@@ -418,6 +417,7 @@ namespace Flow {
     $win.Add_Shown({ $tick.Start() })
     $win.Add_FormClosing({ $tick.Stop() })
     try {
+        Set-FlowFormTheme $win
         if ($Owner) { [void]$win.ShowDialog($Owner) } else { [void]$win.ShowDialog() }
         if ($Test) {
             if ($state.Failure) { throw $state.Failure }

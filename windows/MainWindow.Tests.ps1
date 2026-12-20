@@ -10,6 +10,29 @@ if ($SmokeTest) {
     $script:smokeError = $null
     $script:smokeRan = $false
     try {
+        if([Flow.ThemeDpi]::WindowDpi($form.Handle) -ne [Flow.ThemeDpi]::SystemDpi){throw 'Window and system DPI mismatch.'}
+        if($folderBar.ClientSize.Height -lt $choose.Bottom){throw 'Folder buttons clipped.'}
+        if(-not $script:FlowIcon -or -not $form.Icon){throw 'Official application icon missing.'}
+        if($preset.DrawMode -ne 'OwnerDrawFixed'){throw 'Unified preset list is not owner-drawn.'}
+        if(-not [Flow.ThemeFonts]::Loaded -or $form.Font.FontFamily.Name -ne 'Black Ice UI' -or $brand.Font.FontFamily.Name -ne 'Black Ice Display'){throw 'Bundled Inter 4.1 faces were not loaded.'}
+        if($brand.Text -ne 'FLOW.' -or $run.GetType().FullName -ne 'Flow.FlowButton'){throw 'Unified brand/button types missing.'}
+        $animationsBefore=[Flow.ThemeControls]::ActiveAnimations
+        $probeBrand=New-Object Flow.FlowBrand
+        try{
+            $probeBrand.Font=Get-FlowFont 28 -Heading
+            $probeBrand.StartAnimation()
+            if([Flow.ThemeControls]::MotionEnabled -and -not $probeBrand.Animating){throw 'Brand animation not started.'}
+        }finally{$probeBrand.Dispose()}
+        if([Flow.ThemeControls]::ActiveAnimations -ne $animationsBefore){throw 'Brand timer not released.'}
+        $themeTabs=New-Object Flow.FlowTabs
+        try{
+            $themeTabs.Font=Get-FlowFont
+            $themeTabs.Width=600
+            [void]$themeTabs.TabPages.Add('История')
+            [void]$themeTabs.TabPages.Add('Правила фонового запуска')
+            $themeTabs.ApplyTheme()
+            if($themeTabs.ItemSize.Width -lt [Windows.Forms.TextRenderer]::MeasureText($themeTabs.TabPages[1].Text,$themeTabs.Font).Width){throw 'Tab label clipped.'}
+        }finally{$themeTabs.Dispose()}
         [IO.File]::WriteAllText((Join-Path $fixture 'example.txt'),'FLOW smoke fixture')
         [IO.File]::WriteAllText((Join-Path $fixture 'example-copy.txt'),'FLOW smoke fixture')
         [IO.File]::WriteAllBytes((Join-Path $fixture 'example.png'),[byte[]]@(1,2,3,4))

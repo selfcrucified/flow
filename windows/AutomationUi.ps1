@@ -5,14 +5,14 @@ function Show-FlowAutomation {
         [void](Test-FlowLibraryDocument $tasks $ScenarioJson)
         ConvertFrom-Json -InputObject $ScenarioJson -ErrorAction Stop
     } else {[pscustomobject]@{Schema=1;Steps=@('system.overview','system.disks')}}
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text="FLOW. / Автоматизация · симуляция $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1160,780);$win.MinimumSize=New-Object Drawing.Size(850,620)
-    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=New-Object Drawing.Font('Segoe UI',10)
+    $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.ColumnCount=2;$layout.RowCount=7
     foreach ($w in @(48,52)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}
-    foreach ($h in @(48,40,25)) {[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h)))}
+    foreach ($h in @(48,48,25)) {[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h)))}
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',65)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',40)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',35)))
@@ -134,6 +134,7 @@ function Show-FlowAutomation {
         })
     }
     try {
+        Set-FlowFormTheme $win
         if ($Owner) {[void]$win.ShowDialog($Owner)} else {[void]$win.ShowDialog()}
         if ($Test) {if ($state.Error) {throw $state.Error};if (-not $state.Passed) {throw 'Automation UI test not completed.'};Write-Output 'FLOW automation UI passed: manual clock, interval, daily, condition, invalid sample, reset and stale journal.'}
     } finally {$win.Dispose()}

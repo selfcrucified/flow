@@ -4,7 +4,7 @@ $timer.Interval = 100
 $runnerState=@{Worker=$null;Closing=$false;Folder=$null;ModuleRoot=$PSScriptRoot}
 function Set-Busy([bool]$value) {
     $script:busy = $value
-    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor,$processes,$snapshots,$storage,$builder,$overview,$diagnostics,$automation,$dashboard.Refresh)) { $c.Enabled = -not $value }
+    foreach ($c in @($run,$preset,$checks,$choose,$open,$clear,$copy,$save,$history,$monitor,$processes,$snapshots,$storage,$fileOps,$background,$builder,$overview,$diagnostics,$automation,$dashboard.Refresh)) { $c.Enabled = -not $value }
     $stop.Enabled = $value
 }
 function Finish-Run {
@@ -29,6 +29,7 @@ function Finish-Run {
 function Start-FlowDiagnosticRun {
     param([object[]]$Steps,[string]$Scenario,[switch]$TestConsent)
     if ($script:busy) {return}
+    if ($script:FlowBackground -and $script:FlowBackground.LiveWorker) {throw 'Фоновый сценарий выполняется. Дождись завершения или останови его в истории.'}
     if ($TestConsent -and -not $SmokeTest -and -not $ScenarioRunSmokeTest) {throw 'Test consent is available only in CI test mode.'}
     $req=Get-FlowExecutionRequirements -Catalog $tasks -Steps $Steps
     $needsConsent=$req.NeedsNetwork -or $req.NeedsContent -or $req.NeedsFolder
@@ -44,6 +45,7 @@ function Start-FlowDiagnosticRun {
         $answer=[Windows.Forms.MessageBox]::Show($form,($message -join $NL),'FLOW. / подтверждение',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Question,[Windows.Forms.MessageBoxDefaultButton]::Button2)
         if ($answer -ne [Windows.Forms.DialogResult]::Yes) {$status.Text='Запуск отменён. Ни один шаг не выполнен.';return}
     }
+    if ($script:FlowBackground -and $script:FlowBackground.LiveWorker) {throw 'Фоновый сценарий успел запуститься; повтори после завершения.'}
     # The complete plan is validated before touching queue or history.
     $plan=New-FlowExecutionPlan -Catalog $tasks -Steps $Steps -AllowNetwork:$req.NeedsNetwork -AllowFileContent:$req.NeedsContent -AllowFolder:$req.NeedsFolder
     $runnerState.Worker=New-FlowDiagnosticWorker

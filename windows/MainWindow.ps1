@@ -7,19 +7,20 @@ $script:failed = 0
 $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
-$form = New-Object Windows.Forms.Form
-$iconPath = Join-Path $PSScriptRoot 'flow-icon.ico'
-if (Test-Path -LiteralPath $iconPath -PathType Leaf) {
-    try { $form.Icon = [Drawing.Icon]::new($iconPath) } catch { Write-Verbose "FLOW icon unavailable: $_" }
+$form = New-FlowForm
+$script:FlowIcon=$null
+$iconPath=Join-Path $PSScriptRoot 'flow-icon.ico'
+if(Test-Path -LiteralPath $iconPath -PathType Leaf){
+    try{$script:FlowIcon=[Drawing.Icon]::new($iconPath);$form.Icon=$script:FlowIcon}catch{Write-Verbose ('FLOW icon unavailable: '+$_.Exception.Message)}
 }
+$form.Add_Disposed({if($script:FlowIcon){$script:FlowIcon.Dispose();$script:FlowIcon=$null}})
 $form.Text = "FLOW. / Windows $script:FlowVersion"
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object Drawing.Size(1260,760)
 $form.MinimumSize = New-Object Drawing.Size(1100,650)
 $form.BackColor = $bg
 $form.ForeColor = $fg
-$form.Font = New-Object Drawing.Font('Segoe UI',10)
-$form.AutoScaleMode = 'Dpi'
+$form.Font = Get-FlowFont
 . (Join-Path $PSScriptRoot 'Navigation.ps1')
 $root = New-Object Windows.Forms.TableLayoutPanel
 $root.Dock = 'Fill'
@@ -32,7 +33,7 @@ foreach ($h in @(46,80)) { [void]$root.RowStyles.Add((New-Object Windows.Forms.R
 [void]$root.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',36)))
 $workspace.Controls.Add($root)
 $title = New-Label 'Диагностика'
-$title.Font = New-Object Drawing.Font('Segoe UI',21)
+$title.Font = (Get-FlowFont 21 -Heading)
 $title.ForeColor = $fg
 $title.Anchor = 'Left'
 $root.Controls.Add($title,0,0)
@@ -67,10 +68,10 @@ $left.RowCount = 7
 [void]$left.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
 foreach ($height in @(25,42,24)) { [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height))) }
 [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
-foreach ($height in @(24,44,38)) { [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height))) }
+foreach ($height in @(24,44,48)) { [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height))) }
 $body.Controls.Add($left,0,0)
 $left.Controls.Add((New-Label 'ГОТОВЫЕ СЦЕНАРИИ'),0,0)
-$preset = New-Object Windows.Forms.ComboBox
+$preset = New-Object Flow.FlowComboBox
 $preset.Dock = 'Top'
 $preset.DropDownStyle = 'DropDownList'
 $preset.BackColor = $bg

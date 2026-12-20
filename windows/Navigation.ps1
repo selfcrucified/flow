@@ -8,17 +8,18 @@ $shell.Padding=New-Object Windows.Forms.Padding(8)
 $form.Controls.Add($shell)
 $nav=New-Object Windows.Forms.FlowLayoutPanel
 $nav.Dock='Fill';$nav.FlowDirection='TopDown';$nav.WrapContents=$false;$nav.AutoScroll=$true
-$nav.BackColor=$panel;$nav.Padding=New-Object Windows.Forms.Padding(8)
+$nav.BackColor=$header;$nav.Padding=New-Object Windows.Forms.Padding(8)
 $shell.Controls.Add($nav,0,0)
 $workspace=New-Object Windows.Forms.Panel
 $workspace.Dock='Fill';$workspace.BackColor=$bg
 $shell.Controls.Add($workspace,1,0)
-$brand=New-Label 'FLOW.'
-$brand.Font=New-Object Drawing.Font('Segoe UI',22);$brand.ForeColor=$fg
+$brand=New-Object Flow.FlowBrand
+$brand.Font=Get-FlowFont 28 -Heading;$brand.ForeColor=$fg;$brand.Width=150;$brand.Height=48
 $nav.Controls.Add($brand)
+$form.Add_Shown({$brand.StartAnimation()})
 $versionLabel=New-Label $script:FlowVersion
 $nav.Controls.Add($versionLabel)
-$nav.Controls.Add((New-Label '  РАБОЧЕЕ ПРОСТРАНСТВО'))
+$nav.Controls.Add((New-Label '  СИСТЕМА'))
 function New-FlowNavButton([string]$text) {
     $b=New-Button $text 150
     $b.Height=36;$b.TextAlign='MiddleLeft'
@@ -33,10 +34,14 @@ $monitor=New-FlowNavButton 'Мониторинг'
 $processes=New-FlowNavButton 'Процессы'
 $snapshots=New-FlowNavButton 'Снимки'
 $storage=New-FlowNavButton 'Файлы'
+$fileOps=New-FlowNavButton 'Перенос / откат'
+$fileOps.Add_Click({try{Show-FlowSafeMoves -Owner $form}catch{[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW.')}})
 $nav.Controls.Add((New-Label '  СЦЕНАРИИ'))
 $builder=New-FlowNavButton 'Конструктор'
 $automation=New-FlowNavButton 'Автоматизация'
-$nav.Controls.Add((New-Label '  Режим чтения'))
+$background=New-FlowNavButton 'Фон / история'
+$background.Add_Click({try{Show-FlowBackground -Owner $form}catch{[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW.')}})
+$nav.Controls.Add((New-Label '  Локально · без администратора'))
 $dashboard=New-FlowDashboard
 $workspace.Controls.Add($dashboard.Page)
 $script:flowPage='Overview'
@@ -47,7 +52,9 @@ function Show-FlowPage([string]$Page) {
     $root.Visible=($Page -eq 'Diagnostics')
     if ($Page -eq 'Overview') {$dashboard.Page.BringToFront()} else {$root.BringToFront()}
     $overview.BackColor=if ($Page -eq 'Overview') {$accent} else {$panel}
+    $overview.ForeColor=if ($Page -eq 'Overview') {$onPrimary} else {$fg}
     $diagnostics.BackColor=if ($Page -eq 'Diagnostics') {$accent} else {$panel}
+    $diagnostics.ForeColor=if ($Page -eq 'Diagnostics') {$onPrimary} else {$fg}
 }
 $overview.Add_Click({if (-not $script:busy) {Show-FlowPage 'Overview'}})
 $diagnostics.Add_Click({if (-not $script:busy) {Show-FlowPage 'Diagnostics'}})

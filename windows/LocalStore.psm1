@@ -17,7 +17,7 @@ function Assert-FlowLocalStore([string]$Directory) {
     $full
 }
 function Assert-FlowRecordName([string]$Name) {
-    if ($Name -cnotmatch '^(snapshot|scenario)-[A-Za-z0-9-]{1,110}\.json$') {throw 'Недопустимое имя записи FLOW.'}
+    if ($Name -cnotmatch '^(snapshot|scenario|history)-[A-Za-z0-9-]{1,110}\.json$') {throw 'Недопустимое имя записи FLOW.'}
 }
 function Read-FlowRecordText {
     param([string]$Directory,[string]$Name,[int]$MaxBytes)
