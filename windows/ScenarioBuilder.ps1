@@ -1,7 +1,7 @@
 ﻿# FLOW. Scenario editor. Returns validated IDs to the main runner; never invokes collectors itself.
 function Show-FlowScenarioBuilder {
     param([Windows.Forms.Form]$Owner,[switch]$Test)
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text="FLOW. / Конструктор $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1050,680)
     $win.MinimumSize=New-Object Drawing.Size(900,540)
@@ -11,7 +11,7 @@ function Show-FlowScenarioBuilder {
     foreach ($w in @(45,55)) {[void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',$w)))}
     foreach ($h in @(34,28)) {[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$h)))}
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',65)))
-    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',80)))
+    [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',96)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',35)))
     $win.Controls.Add($layout)
     $head=New-Label 'FLOW. / SCENARIOS'

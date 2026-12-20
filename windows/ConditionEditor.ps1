@@ -1,7 +1,7 @@
 ﻿# Condition editor; explicitly evaluate a snapshot, then hand selected actions to the existing builder.
 function Show-FlowConditionEditor {
     param([Windows.Forms.Form]$Owner,[switch]$Test)
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text="FLOW. / Условия $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1120,730)
     $win.MinimumSize=New-Object Drawing.Size(850,560)

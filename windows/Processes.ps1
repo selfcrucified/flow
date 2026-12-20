@@ -5,7 +5,7 @@ function Get-FlowCpuDelta($previous,$current,[double]$elapsed,[int]$logical) {
 }
 function Show-FlowProcesses {
     param([System.Windows.Forms.Form]$Owner,[switch]$Test)
-    $win = New-Object Windows.Forms.Form
+    $win = New-FlowForm
     $win.Text = "FLOW. / Процессы $script:FlowVersion"
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1120,740)
@@ -13,7 +13,6 @@ function Show-FlowProcesses {
     $win.BackColor = $bg
     $win.ForeColor = $fg
     $win.Font = Get-FlowFont
-    $win.AutoScaleMode = 'Dpi'
     $layout = New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock = 'Fill'
     $layout.Padding = New-Object Windows.Forms.Padding(12)

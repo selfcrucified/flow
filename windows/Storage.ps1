@@ -10,7 +10,7 @@ function Show-FlowDiskScan {
         [IO.File]::WriteAllBytes((Join-Path $fixture 'nested\b.bin'),[byte[]]@(4,5,6,7,8))
         [IO.File]::WriteAllBytes((Join-Path $fixture 'nested\pagefile.sys'),[byte[]]@(0,0))
     }
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text='FLOW. / Диски и файлы'
     $win.StartPosition='CenterScreen'
     $win.Size=New-Object Drawing.Size(1100,740)
@@ -101,7 +101,7 @@ function Show-FlowDiskScan {
     $planLayout=New-Object Windows.Forms.TableLayoutPanel
     $planLayout.Dock='Fill';$planLayout.ColumnCount=1;$planLayout.RowCount=4
     [void]$planLayout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
-    foreach ($height in @(42,42,42)) {[void]$planLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height)))}
+    foreach ($height in @(48,48,48)) {[void]$planLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height)))}
     [void]$planLayout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
     $planBar=New-Object Windows.Forms.FlowLayoutPanel
     $planBar.Dock='Fill'

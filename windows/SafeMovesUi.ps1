@@ -2,7 +2,7 @@
 function Show-FlowSafeMoves {
     param([Windows.Forms.Form]$Owner)
     if(-not ('Flow.SafeMoves' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'SafeMoves.cs') -ErrorAction Stop}
-    $w=New-Object Windows.Forms.Form;$w.Text='FLOW. / Безопасные операции';$w.StartPosition='CenterParent';$w.Size=New-Object Drawing.Size(1120,760);$w.MinimumSize=New-Object Drawing.Size(900,620);$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=Get-FlowFont
+    $w=New-FlowForm;$w.Text='FLOW. / Безопасные операции';$w.StartPosition='CenterParent';$w.Size=New-Object Drawing.Size(1120,760);$w.MinimumSize=New-Object Drawing.Size(900,620);$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.RowCount=7;$layout.ColumnCount=1
     [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
     foreach($height in @(57,44,44,44,44)){[void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height)))}

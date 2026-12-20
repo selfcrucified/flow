@@ -3,7 +3,7 @@ function Show-FlowScenarioLibrary {
     param([Windows.Forms.Form]$Owner,[int]$Schema=1,[string]$Draft='', [switch]$Test)
     $dir=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'FLOW.Scenarios'
     if ($Test) {$dir=Join-Path ([IO.Path]::GetTempPath()) ('flow-library-ui-'+[guid]::NewGuid().ToString('N'))}
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text="FLOW. / Библиотека $script:FlowVersion"
     $win.StartPosition='CenterScreen';$win.Size=New-Object Drawing.Size(1060,670);$win.MinimumSize=New-Object Drawing.Size(900,540)
     $win.BackColor=$bg;$win.ForeColor=$fg;$win.Font=Get-FlowFont

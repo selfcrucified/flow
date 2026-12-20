@@ -107,7 +107,7 @@ function Show-FlowSnapshots {
     param([Windows.Forms.Form]$Owner,[switch]$Test)
     $dir=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'FLOW.Snapshots'
     if ($Test) { $dir=Join-Path ([IO.Path]::GetTempPath()) ('flow-snapshots-ci-'+[Guid]::NewGuid().ToString('N')) }
-    $win=New-Object Windows.Forms.Form
+    $win=New-FlowForm
     $win.Text='FLOW. / Снимки состояния'
     $win.Size=New-Object Drawing.Size(960,640)
     $win.MinimumSize=New-Object Drawing.Size(780,500)

@@ -211,7 +211,7 @@ function Initialize-FlowBackground {
 function Show-FlowBackground {
     param([Windows.Forms.Form]$Owner)
     $s=$script:FlowBackground
-    $w=New-Object Windows.Forms.Form;$w.Text='FLOW. / Фон, история, правила';$w.Size=New-Object Drawing.Size(1160,780);$w.MinimumSize=New-Object Drawing.Size(950,680);$w.StartPosition='CenterParent';$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=Get-FlowFont
+    $w=New-FlowForm;$w.Text='FLOW. / Фон, история, правила';$w.Size=New-Object Drawing.Size(1160,780);$w.MinimumSize=New-Object Drawing.Size(950,680);$w.StartPosition='CenterParent';$w.BackColor=$bg;$w.ForeColor=$fg;$w.Font=Get-FlowFont
     $layout=New-Object Windows.Forms.TableLayoutPanel;$layout.Dock='Fill';$layout.Padding=New-Object Windows.Forms.Padding(12);$layout.RowCount=3;$layout.ColumnCount=1
     [void]$layout.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
     [void]$layout.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',54)))
@@ -298,7 +298,7 @@ function Show-FlowBackground {
     })
     $disarm.Add_Click({$s.Rule=$null;$s.Cancel=$true;Add-FlowRuntimeLog 'Правило отключено.'})
     $report.Add_Click({
-        $viewer=New-Object Windows.Forms.Form;$viewer.Text='FLOW. / последний автоотчёт';$viewer.Size=New-Object Drawing.Size(850,600);$viewer.Font=Get-FlowFont;$viewer.BackColor=$bg;$viewer.ForeColor=$fg
+        $viewer=New-FlowForm;$viewer.Text='FLOW. / последний автоотчёт';$viewer.Size=New-Object Drawing.Size(850,600);$viewer.Font=Get-FlowFont;$viewer.BackColor=$bg;$viewer.ForeColor=$fg
         $box=New-Object Windows.Forms.TextBox;$box.Dock='Fill';$box.Multiline=$true;$box.ReadOnly=$true;$box.ScrollBars='Both';$box.BackColor=$panel;$box.ForeColor=$fg;$box.Text=$s.LastReport;$viewer.Controls.Add($box)
         try{Set-FlowFormTheme $viewer;[void]$viewer.ShowDialog($w)}finally{$viewer.Dispose()}
     })

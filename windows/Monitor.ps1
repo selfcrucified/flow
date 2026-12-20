@@ -78,7 +78,7 @@ namespace Flow {
         }
         $native = New-Object Flow.NativeMetrics
     } catch { $native = $null }
-    $win = New-Object Windows.Forms.Form
+    $win = New-FlowForm
     $win.Text = "FLOW. / Мониторинг $script:FlowVersion"
     $win.StartPosition = 'CenterScreen'
     $win.Size = New-Object Drawing.Size(1140,790)
@@ -86,7 +86,6 @@ namespace Flow {
     $win.BackColor = $bg
     $win.ForeColor = $fg
     $win.Font = Get-FlowFont
-    $win.AutoScaleMode = 'Dpi'
     $layout = New-Object Windows.Forms.TableLayoutPanel
     $layout.Dock = 'Fill'
     $layout.Padding = New-Object Windows.Forms.Padding(12)

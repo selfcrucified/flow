@@ -7,7 +7,7 @@ $script:failed = 0
 $script:cancel = $false
 $script:runHistory = New-Object System.Collections.ArrayList
 $script:currentHistory = -1
-$form = New-Object Windows.Forms.Form
+$form = New-FlowForm
 $script:FlowIcon=$null
 $iconPath=Join-Path $PSScriptRoot 'flow-icon.ico'
 if(Test-Path -LiteralPath $iconPath -PathType Leaf){
@@ -21,7 +21,6 @@ $form.MinimumSize = New-Object Drawing.Size(1100,650)
 $form.BackColor = $bg
 $form.ForeColor = $fg
 $form.Font = Get-FlowFont
-$form.AutoScaleMode = 'Dpi'
 . (Join-Path $PSScriptRoot 'Navigation.ps1')
 $root = New-Object Windows.Forms.TableLayoutPanel
 $root.Dock = 'Fill'
@@ -69,7 +68,7 @@ $left.RowCount = 7
 [void]$left.ColumnStyles.Add((New-Object Windows.Forms.ColumnStyle('Percent',100)))
 foreach ($height in @(25,42,24)) { [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height))) }
 [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)))
-foreach ($height in @(24,44,38)) { [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height))) }
+foreach ($height in @(24,44,48)) { [void]$left.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',$height))) }
 $body.Controls.Add($left,0,0)
 $left.Controls.Add((New-Label 'ГОТОВЫЕ СЦЕНАРИИ'),0,0)
 $preset = New-Object Flow.FlowComboBox

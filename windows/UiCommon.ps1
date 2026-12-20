@@ -7,6 +7,12 @@ if(-not ('Flow.ThemeControls' -as [type])){
 function Get-FlowFont([int]$size=10,[switch]$Heading) {
     return [Flow.ThemeFonts]::Get([bool]$Heading,[single]$size)
 }
+function New-FlowForm {
+    $f=New-Object Windows.Forms.Form
+    # Build every window in logical 96-DPI units, then scale exactly once.
+    $f.AutoScaleMode='None'
+    return $f
+}
 function New-Button([string]$label,[int]$width) {
     $b = New-Object Flow.FlowButton
     $b.Text = $label
@@ -35,6 +41,14 @@ function New-Label([string]$value) {
 # Preserve native accessibility, semantic colors and monospace technical fields.
 function Set-FlowFormTheme($control) {
     if($control -is [Windows.Forms.Form]){
+        if($control.AutoScaleMode -eq 'None'){
+            $control.SuspendLayout()
+            try {
+                $control.AutoScaleMode='Dpi'
+                $control.AutoScaleDimensions=[Drawing.SizeF]::new(96,96)
+                $control.PerformAutoScale()
+            } finally {$control.ResumeLayout($true)}
+        }
         if($script:FlowIcon){$control.Icon=$script:FlowIcon}
         [Flow.ThemeControls]::StyleWindow($control)
     }
