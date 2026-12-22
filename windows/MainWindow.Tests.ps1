@@ -14,7 +14,7 @@ if ($SmokeTest) {
         if($folderBar.ClientSize.Height -lt $choose.Bottom){throw 'Folder buttons clipped.'}
         if(-not $script:FlowIcon -or -not $form.Icon){throw 'Official application icon missing.'}
         if($preset.DrawMode -ne 'OwnerDrawFixed'){throw 'Unified preset list is not owner-drawn.'}
-        if(-not [Flow.ThemeFonts]::Loaded -or $form.Font.FontFamily.Name -ne 'Black Ice UI' -or $brand.Font.FontFamily.Name -ne 'Black Ice Display'){throw 'Bundled Inter 4.1 faces were not loaded.'}
+        if(-not [Flow.ThemeFonts]::Loaded -or $form.Font.FontFamily.Name -ne 'HX Noire UI' -or $brand.Font.FontFamily.Name -ne 'HX Noire Display'){throw 'Bundled Inter 4.1 faces were not loaded.'}
         if($brand.Text -ne 'FLOW.' -or $run.GetType().FullName -ne 'Flow.FlowButton'){throw 'Unified brand/button types missing.'}
         $animationsBefore=[Flow.ThemeControls]::ActiveAnimations
         $probeBrand=New-Object Flow.FlowBrand

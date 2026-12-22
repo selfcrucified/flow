@@ -1,4 +1,4 @@
-﻿# FLOW. Shared BLACK ICE widgets / typography / palette.
+﻿# FLOW. Shared HX Noire widgets / typography / palette.
 if(-not ('Flow.ThemeControls' -as [type])){
     Add-Type -Path (Join-Path $PSScriptRoot 'ThemeControls.cs') -ReferencedAssemblies @('System.dll','System.Drawing.dll','System.Windows.Forms.dll') -ErrorAction Stop
 }

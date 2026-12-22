@@ -1,4 +1,4 @@
-﻿# FLOW. BLACK ICE shared palette 1.1 (NOTES Dark/Light).
+﻿# FLOW. HX Noire shared palette 1.1 (NOTES Dark/Light).
 $script:FlowTheme=if($Light){'Light'}else{'Dark'}
 function Convert-FlowColor([string]$hex) { [Drawing.ColorTranslator]::FromHtml($hex) }
 $signature=Convert-FlowColor '#DC646E'

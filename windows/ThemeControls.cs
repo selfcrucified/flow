@@ -24,7 +24,7 @@ namespace Flow {
             if (Loaded) return;
             try {
                 collection = new PrivateFontCollection();
-                foreach (string name in new[]{"BlackIceUI.ttf","BlackIceDisplay.ttf"}) {
+                foreach (string name in new[]{"HXNoireUI.ttf","HXNoireDisplay.ttf"}) {
                     string path = Path.Combine(directory,name);
                     if (!File.Exists(path) || AddFontResourceEx(path,FR_PRIVATE,IntPtr.Zero) < 1)
                         throw new IOException("FLOW private font unavailable: "+name);
@@ -32,8 +32,8 @@ namespace Flow {
                     collection.AddFontFile(path);
                 }
                 foreach (FontFamily family in collection.Families) {
-                    if (family.Name == "Black Ice UI") ui = family;
-                    else if (family.Name == "Black Ice Display") display = family;
+                    if (family.Name == "HX Noire UI") ui = family;
+                    else if (family.Name == "HX Noire Display") display = family;
                     else family.Dispose();
                 }
                 if (!Loaded || !ui.IsStyleAvailable(FontStyle.Regular) || !display.IsStyleAvailable(FontStyle.Regular))
