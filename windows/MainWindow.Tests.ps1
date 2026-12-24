@@ -13,6 +13,8 @@ if ($SmokeTest) {
         if([Flow.ThemeDpi]::WindowDpi($form.Handle) -ne [Flow.ThemeDpi]::SystemDpi){throw 'Window and system DPI mismatch.'}
         if($folderBar.ClientSize.Height -lt $choose.Bottom){throw 'Folder buttons clipped.'}
         if(-not $script:FlowIcon -or -not $form.Icon){throw 'Official application icon missing.'}
+        if(-not $shuntPicture -or -not $shuntPicture.Image -or $shuntPicture.Image.Width -ne 48){throw 'Bundled Shunt mascot missing.'}
+        if([Flow.ThemeControls]::MotionEnabled -and -not [Drawing.ImageAnimator]::CanAnimate($shuntPicture.Image)){throw 'Bundled Shunt frames missing.'}
         if($preset.DrawMode -ne 'OwnerDrawFixed'){throw 'Unified preset list is not owner-drawn.'}
         if(-not [Flow.ThemeFonts]::Loaded -or $form.Font.FontFamily.Name -ne 'HX Noire UI' -or $brand.Font.FontFamily.Name -ne 'HX Noire Display'){throw 'Bundled Inter 4.1 faces were not loaded.'}
         if($brand.Text -ne 'FLOW.' -or $run.GetType().FullName -ne 'Flow.FlowButton'){throw 'Unified brand/button types missing.'}
