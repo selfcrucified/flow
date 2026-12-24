@@ -36,7 +36,7 @@ internal static class Launcher {
                 if(zip.Entries.Count<1 || zip.Entries.Count>100)throw new IOException("Invalid package.");
                 long total=0;var seen=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach(ZipArchiveEntry entry in zip.Entries){
-                    if((!Regex.IsMatch(entry.FullName,@"^[A-Za-z0-9._-]+\.(ps1|psm1|cs)$") && entry.FullName!="flow-icon.ico" && entry.FullName!="HXNoireUI.ttf" && entry.FullName!="HXNoireDisplay.ttf" && entry.FullName!="Inter-OFL.txt" && entry.FullName!="shunt-desktop.gif") ||
+                    if((!Regex.IsMatch(entry.FullName,@"^[A-Za-z0-9._-]+\.(ps1|psm1|cs)$") && entry.FullName!="flow-icon.ico" && entry.FullName!="HXNoireUI.ttf" && entry.FullName!="HXNoireDisplay.ttf" && entry.FullName!="Inter-OFL.txt") ||
                         !seen.Add(entry.FullName) || entry.Length>1024*1024 || (total+=entry.Length)>8*1024*1024)
                         throw new IOException("Invalid payload entry.");
                     string dest=Path.Combine(folder,entry.FullName);

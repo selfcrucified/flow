@@ -42,33 +42,6 @@ $automation=New-FlowNavButton 'Автоматизация'
 $background=New-FlowNavButton 'Фон / история'
 $background.Add_Click({try{Show-FlowBackground -Owner $form}catch{[void][Windows.Forms.MessageBox]::Show($form,$_.Exception.Message,'FLOW.')}})
 $nav.Controls.Add((New-Label '  Локально · без администратора'))
-# Local optional mascot; the native PictureBox owns the GIF playback lifecycle.
-$script:FlowShuntImage=$null
-$shuntPicture=$null
-$shuntPath=Join-Path $PSScriptRoot 'shunt-desktop.gif'
-if(Test-Path -LiteralPath $shuntPath -PathType Leaf){
-    try{
-        $script:FlowShuntImage=[Drawing.Image]::FromFile($shuntPath)
-        if(-not [Flow.ThemeControls]::MotionEnabled){
-            $staticImage=[Drawing.Bitmap]::new($script:FlowShuntImage)
-            $script:FlowShuntImage.Dispose()
-            $script:FlowShuntImage=$staticImage
-        }
-        $shuntPicture=New-Object Windows.Forms.PictureBox
-        $shuntPicture.Name='ShuntMascot'
-        $shuntPicture.AccessibleName='Shunt HX Bureau'
-        $shuntPicture.Size=New-Object Drawing.Size(48,48)
-        $shuntPicture.SizeMode='Zoom'
-        $shuntPicture.Margin=New-Object Windows.Forms.Padding(8,8,0,0)
-        $shuntPicture.Image=$script:FlowShuntImage
-        $nav.Controls.Add($shuntPicture)
-        $form.Add_Disposed({if($script:FlowShuntImage){$script:FlowShuntImage.Dispose();$script:FlowShuntImage=$null}})
-    }catch{
-        if($shuntPicture){$shuntPicture.Dispose();$shuntPicture=$null}
-        if($script:FlowShuntImage){$script:FlowShuntImage.Dispose();$script:FlowShuntImage=$null}
-        Write-Verbose ('FLOW Shunt unavailable: '+$_.Exception.Message)
-    }
-}
 $dashboard=New-FlowDashboard
 $workspace.Controls.Add($dashboard.Page)
 $script:flowPage='Overview'
